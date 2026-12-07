@@ -133,12 +133,29 @@ running windows.
 
 The order is read from the same place Explorer keeps it:
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband` — the binary
-`FavoritesResolve` / `Favorites` values contain the ordered list of pinned shortcuts
-(located in `%AppData%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar`).
-The shortcuts are resolved with `IShellLink` so that windows can be matched by their
-executable path, and UWP apps by their `AppUserModelID`. The list is refreshed
+`FavoritesResolve` value holds the ordered pins. It is **not** a list of length-prefixed
+records: every pin is a complete shell link file image, each starting with the 20 byte
+header `4C 00 00 00 01 14 02 00 00 00 00 00 C0 00 00 00 00 00 00 46`. Splitting the
+value on that header gives the pins in exactly the order they appear on the taskbar,
+left to right.
+
+Each entry normally targets the pin's `.lnk` in
+`%AppData%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar` (or in
+`ImplicitAppShortcuts\<hash>\`), which is where the target and icon are read from. Pins
+that have no shortcut at all (packaged apps, some Chrome/Steam app pins) are read from
+the entry image itself: its target and `shell:AppsFolder\<AUMID>` argument. Entries whose
+shortcut no longer exists are dropped, because Windows does not show them either and
+keeping them would shift every pin after them.
+
+Windows are matched to pins by **executable** — full path first, then file name, then
+the name without extension — and only then by `AppUserModelID` for packaged apps that
+have no executable of their own. Window titles are never used. The list is refreshed
 automatically when shortcuts change and re-read every few seconds, so pinning or
 reordering in Windows is picked up without restarting RetroBar.
+
+If the buttons appear mirrored (right to left) compared to your Windows taskbar on a
+particular machine, switch on *Properties → Taskbar → “Reverse the pinned button
+order”*.
 
 > The undocumented `IPinnedList3` COM interface (`0dd7984b-777b-4cc1-9013-0543bf60b75e`)
 > exposes the same list, but its vtable changes between Windows builds; calling it from
@@ -155,19 +172,18 @@ order** is on, because the button positions come from the same pin list.
 The button list is the pinned list itself, in the taskbar order Explorer stores:
 
 - the order comes from `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband`,
-  value `FavoritesResolve`, which is a run of records (a little-endian `u32` size
-  followed by a shell link), one per pin, **left to right on the taskbar**;
-- a classic app's record links to its `.lnk` in
+  value `FavoritesResolve`, which is a run of complete shell link images, one per pin,
+  **left to right on the taskbar** (see above for the header that splits them);
+- a classic app's entry targets its `.lnk` in
   `%AppData%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar` (or
   `ImplicitAppShortcuts\<hash>\`), which is where the target and icon come from;
-- a packaged app's record only carries its `AppUserModelID` (`Package_hash!App`) and
-  has no file at all — those pins used to be skipped, which shifted every pin after
-  them, so they are now resolved through the shell (`shell:AppsFolder\<AUMID>`) for
-  their name and icon, and launched with `IApplicationActivationManager`.
+- a packaged app's entry has no file at all — those pins are resolved through the shell
+  (`shell:AppsFolder\<AUMID>`) for their name and icon, and launched with
+  `IApplicationActivationManager`.
 
-A running window is matched to a pin by AppUserModelID (then package family), then by
-full executable path, then by executable file name, then by executable name without
-extension — so a running app fills its own slot instead of appearing twice. Windows
+A running window is matched to a pin by executable first (full path, file name, name
+without extension) and only then by AppUserModelID for packaged apps — never by window
+title — so a running app fills its own slot instead of appearing twice. Windows
 of apps that are **not pinned always go to the right of all pinned buttons**, exactly
 like the Windows taskbar. Turning on *Properties → Advanced → Debug logging* writes
 the resolved pin list (`PinnedTaskbarOrder: pin 0: …`) to the RetroBar log.
@@ -179,10 +195,32 @@ How those buttons look is selectable right below the option:
 - **Name only**: just the shortcut name,
 
 plus **“Dim pinned apps that are not running”**, which renders them slightly
-transparent so they are easy to tell apart from running apps. Clicking a button
-launches the app; the context menu has *Open* and *Open file location*. The buttons
+transparent so they are easy to tell apart from running apps. In **Icon only** mode the
+closed pinned buttons shrink to an icon-sized box as well, instead of keeping the full
+task button width with a clipped icon. Clicking a button launches the app; the context
+menu has *Open*, *Open file location*, *Unpin from taskbar* and *Move pinned button
+left/right*. The buttons
 keep their place while the app starts, so the taskbar does not reflow, and
 `Win`+`1…9` numbering follows the buttons you see.
+
+### Pinning, unpinning and arranging from the taskbar
+Right-click a running app's taskbar button: **Pin to taskbar** appears when it is not
+pinned, **Unpin from taskbar** when it is. Pinning writes a shortcut into the standard
+Windows pinned folder (`%AppData%\Microsoft\Internet Explorer\Quick Launch\User
+Pinned\TaskBar`), so the app is pinned for Explorer too; unpinning removes that
+shortcut, and pins that have no shortcut of their own (packaged apps) are simply hidden
+in RetroBar instead of touching Windows' state.
+
+With **Preserve original taskbar pin order** and **Show pinned apps that are not
+running** enabled, pinned buttons can be dragged to a new position, or moved one place
+with *Move pinned button left/right*. The arrangement is saved in RetroBar's settings
+(`PinnedAppOrder`) and applied on top of the order Windows reports, so newly pinned apps
+still appear in their Windows position after the arranged ones, and a rearranged list is
+never silently reverted.
+
+RetroBar deliberately does not write the `Taskband` registry value: Explorer treats it
+as a cache of its own in-memory pin list and rewrites it, so an outside write would be
+overwritten — and a malformed write can leave the user with missing or broken pins.
 
 ### Compact layout
 *Properties → Taskbar → “Compact layout”* — three independent toggles (all off by

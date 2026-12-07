@@ -59,9 +59,18 @@ namespace RetroBar.Utilities
                         _displayName = ShellAppItem.NameFromAppUserModelId(AppUserModelId);
                     }
                 }
+                else if (!string.IsNullOrEmpty(LinkPath))
+                {
+                    _displayName = Path.GetFileNameWithoutExtension(LinkPath);
+                }
+                else if (!string.IsNullOrEmpty(TargetPath))
+                {
+                    // Pin that only exists in the taskband value: name it after the exe.
+                    _displayName = Path.GetFileNameWithoutExtension(TargetPath);
+                }
                 else
                 {
-                    _displayName = string.IsNullOrEmpty(LinkPath) ? string.Empty : Path.GetFileNameWithoutExtension(LinkPath);
+                    _displayName = string.Empty;
                 }
 
                 return _displayName;
@@ -150,7 +159,10 @@ namespace RetroBar.Utilities
             return Identity == null ? 0 : StringComparer.OrdinalIgnoreCase.GetHashCode(Identity);
         }
 
-        private string Identity => !string.IsNullOrEmpty(LinkPath) ? LinkPath : AppUserModelId;
+        /// <summary>Stable identity of the pin (shortcut path, or AppUserModelID).</summary>
+        public string Identity => !string.IsNullOrEmpty(LinkPath)
+            ? LinkPath
+            : (!string.IsNullOrEmpty(AppUserModelId) ? AppUserModelId : TargetPath);
     }
 
     /// <summary>
@@ -160,11 +172,11 @@ namespace RetroBar.Utilities
     /// %AppData%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar and the
     /// authoritative order in the binary value "FavoritesResolve" of
     /// HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband. That value is a
-    /// run of records (a little-endian u32 size followed by a shell link), one record per
-    /// pin, left to right on the taskbar. A classic app's record links to its .lnk (its
-    /// ID list ends in the .lnk name); a packaged app's record only carries its
-    /// AppUserModelID ("Package_hash!App") and no file at all - which is why reading the
-    /// .lnk folder alone misses those pins and shifts everything after them.
+    /// run of complete shell link file images, one per pin, left to right on the taskbar
+    /// (each image starts with the 20 byte ShellLinkHeader/CLSID pair, which is how they are
+    /// separated again). A classic app's entry targets its .lnk; a packaged app's entry only
+    /// carries its AppUserModelID ("Package_hash!App") and no file at all - which is why
+    /// reading the .lnk folder alone misses those pins and shifts everything after them.
     ///
     /// (The undocumented IPinnedList3 COM interface exposes the same list, but its
     /// vtable is not stable across builds - reading it from a third party process risks
@@ -175,8 +187,6 @@ namespace RetroBar.Utilities
         private const string TaskbandKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband";
         private const string FavoritesResolveValue = "FavoritesResolve";
         private const string ImplicitAppShortcutsPath = @"%AppData%\Microsoft\Internet Explorer\Quick Launch\User Pinned\ImplicitAppShortcuts";
-
-        private const int MaxRecordSize = 1024 * 1024;
 
         private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(10);
 
@@ -310,23 +320,7 @@ namespace RetroBar.Utilities
                     return int.MaxValue;
                 }
 
-                string appUserModelId = window.AppUserModelID;
-
-                if (!string.IsNullOrEmpty(appUserModelId))
-                {
-                    if (_aumidKeys.TryGetValue(appUserModelId, out int aumidIndex))
-                    {
-                        return aumidIndex;
-                    }
-
-                    int bang = appUserModelId.IndexOf('!');
-
-                    if (bang > 0 && _familyKeys.TryGetValue(appUserModelId.Substring(0, bang), out int familyIndex))
-                    {
-                        return familyIndex;
-                    }
-                }
-
+                // Executable first: a pin's identity is the program, never the window title.
                 string winFileName = window.WinFileName;
 
                 if (!string.IsNullOrEmpty(winFileName))
@@ -350,6 +344,24 @@ namespace RetroBar.Utilities
                     if (!string.IsNullOrEmpty(stem) && _stemKeys.TryGetValue(stem, out int stemIndex))
                     {
                         return stemIndex;
+                    }
+                }
+
+                // Packaged apps have no executable of their own: use the AppUserModelID.
+                string appUserModelId = window.AppUserModelID;
+
+                if (!string.IsNullOrEmpty(appUserModelId))
+                {
+                    if (_aumidKeys.TryGetValue(appUserModelId, out int aumidIndex))
+                    {
+                        return aumidIndex;
+                    }
+
+                    int bang = appUserModelId.IndexOf('!');
+
+                    if (bang > 0 && _familyKeys.TryGetValue(appUserModelId.Substring(0, bang), out int familyIndex))
+                    {
+                        return familyIndex;
                     }
                 }
             }
@@ -380,7 +392,7 @@ namespace RetroBar.Utilities
                     items.Add(new PinnedTaskbarItem
                     {
                         LinkPath = entry.LinkPath,
-                        TargetPath = resolved.TargetPath,
+                        TargetPath = string.IsNullOrEmpty(resolved.TargetPath) ? entry.TargetPath : resolved.TargetPath,
                         AppUserModelId = appUserModelId,
                         IsPackaged = isPackaged
                     });
@@ -508,15 +520,27 @@ namespace RetroBar.Utilities
 
         #region Reading the pinned list
 
+        // Every entry of Taskband\FavoritesResolve is a complete shell link file image,
+        // which always begins with this header (ShellLinkHeader size 0x4C followed by the
+        // ShellLink CLSID). Splicing on it is the only reliable way to separate the entries
+        // - the value is not "length-prefixed records".
+        private static readonly byte[] ShellLinkHeader =
+        {
+            0x4C, 0x00, 0x00, 0x00, 0x01, 0x14, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46
+        };
+
         private sealed class PinEntry
         {
             public string LinkPath;
             public string AppUserModelId;
+            public string TargetPath;
         }
 
         /// <summary>
-        /// The pins in taskbar order. Reads the Taskband records first (the only source
-        /// that also covers packaged apps); falls back to the shortcut folder.
+        /// The pins in taskbar order (left to right). Reads the Taskband entries first - the
+        /// only source that also covers packaged apps and pins without a shortcut in the
+        /// pinned folder - then adds anything that only exists in the pinned folder.
         /// </summary>
         private static List<PinEntry> ReadPinnedEntries()
         {
@@ -526,16 +550,9 @@ namespace RetroBar.Utilities
             {
                 using RegistryKey key = Registry.CurrentUser.OpenSubKey(TaskbandKeyPath, false);
 
-                if (key?.GetValue(FavoritesResolveValue) is byte[] data && data.Length > 8)
+                if (key?.GetValue(FavoritesResolveValue) is byte[] data && data.Length > ShellLinkHeader.Length * 2)
                 {
-                    entries = ParseRecords(data);
-
-                    if (entries.Count == 0)
-                    {
-                        // No record could be split out: the value is probably laid out
-                        // differently on this build, so scan the raw bytes for .lnk paths.
-                        entries = ParseByScanning(data);
-                    }
+                    entries = ParseTaskbandEntries(data);
                 }
             }
             catch (Exception ex)
@@ -545,12 +562,91 @@ namespace RetroBar.Utilities
 
             entries = CleanUp(entries);
 
+            // Pins the taskband does not list (or that we failed to parse) still exist in the
+            // pinned folder; show them after the ones we could place instead of hiding them.
+            AddMissingPins(entries);
+
+            if (Settings.Instance.PinnedOrderReversed)
+            {
+                entries.Reverse();
+            }
+
+            // An order the user arranged by dragging wins over the one from Windows.
+            ApplySavedOrder(entries);
+
             if (entries.Count == 0)
             {
-                entries = ReadPinnedFolder();
+                return ReadPinnedFolder();
             }
 
             return entries;
+        }
+
+        private static bool IsHidden(PinEntry entry)
+        {
+            List<string> hidden = Settings.Instance.HiddenPinnedApps;
+
+            if (hidden == null || hidden.Count == 0)
+            {
+                return false;
+            }
+
+            string identity = EntryIdentity(entry);
+
+            return !string.IsNullOrEmpty(identity) && hidden.Contains(identity, StringComparer.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Applies the button order the user arranged in RetroBar. Pins that are not part of
+        /// that arrangement (newly pinned in Windows) keep the Windows order, after the ones
+        /// that are.
+        /// </summary>
+        private static void ApplySavedOrder(List<PinEntry> entries)
+        {
+            List<string> saved = Settings.Instance.PinnedAppOrder;
+
+            if (saved == null || saved.Count == 0 || entries.Count < 2)
+            {
+                return;
+            }
+
+            List<PinEntry> ordered = new List<PinEntry>();
+
+            foreach (string identity in saved)
+            {
+                if (string.IsNullOrEmpty(identity))
+                {
+                    continue;
+                }
+
+                PinEntry match = entries.FirstOrDefault(entry => string.Equals(EntryIdentity(entry), identity, StringComparison.OrdinalIgnoreCase));
+
+                if (match != null && !ordered.Contains(match))
+                {
+                    ordered.Add(match);
+                }
+            }
+
+            foreach (PinEntry entry in entries)
+            {
+                if (!ordered.Contains(entry))
+                {
+                    ordered.Add(entry);
+                }
+            }
+
+            entries.Clear();
+            entries.AddRange(ordered);
+        }
+
+        private static string EntryIdentity(PinEntry entry)
+        {
+            if (!string.IsNullOrEmpty(entry.LinkPath))
+            {
+                return entry.LinkPath;
+            }
+
+            return !string.IsNullOrEmpty(entry.AppUserModelId) ? entry.AppUserModelId : entry.TargetPath;
         }
 
         private static List<PinEntry> CleanUp(List<PinEntry> entries)
@@ -573,15 +669,21 @@ namespace RetroBar.Utilities
 
                 bool hasFile = !string.IsNullOrEmpty(entry.LinkPath) && File.Exists(entry.LinkPath);
                 bool hasIdentity = !string.IsNullOrEmpty(entry.AppUserModelId) && entry.AppUserModelId.IndexOf('!') > 0;
+                bool hasTarget = !string.IsNullOrEmpty(entry.TargetPath);
 
-                if (!hasFile && !hasIdentity)
+                if (IsHidden(entry))
+                {
+                    continue;
+                }
+
+                if (!hasFile && !hasIdentity && !hasTarget)
                 {
                     // The pin points at a shortcut that no longer exists - Windows would not
                     // show it either, and keeping it would shift every following pin.
                     continue;
                 }
 
-                string identity = hasFile ? entry.LinkPath : entry.AppUserModelId;
+                string identity = hasFile ? entry.LinkPath : (hasIdentity ? entry.AppUserModelId : entry.TargetPath);
 
                 if (seen.Add(identity))
                 {
@@ -593,44 +695,77 @@ namespace RetroBar.Utilities
         }
 
         /// <summary>
-        /// "FavoritesResolve" is a run of records: a little-endian u32 size followed by
-        /// that many bytes of a shell link. Order in the value is order on the taskbar.
+        /// Splits "FavoritesResolve" into its shell link entries, in the order Windows keeps
+        /// them - which is the order of the buttons on the taskbar.
         /// </summary>
-        private static List<PinEntry> ParseRecords(byte[] data)
+        private static List<PinEntry> ParseTaskbandEntries(byte[] data)
         {
-            List<PinEntry> entries = new List<PinEntry>();
-            int position = 0;
+            List<int> starts = new List<int>();
 
-            while (position + 4 <= data.Length)
+            for (int i = 0; i + ShellLinkHeader.Length <= data.Length; i++)
             {
-                uint size = BitConverter.ToUInt32(data, position);
-
-                if (size == 0 || size > MaxRecordSize)
+                if (data[i] != ShellLinkHeader[0])
                 {
-                    break;
+                    continue;
                 }
 
-                int start = position + 4;
-
-                if ((long)start + size > data.Length)
+                if (Matches(data, i))
                 {
-                    break;
+                    starts.Add(i);
                 }
+            }
 
-                PinEntry entry = ParseRecord(data, start, (int)size);
+            List<PinEntry> entries = new List<PinEntry>();
+
+            for (int i = 0; i < starts.Count; i++)
+            {
+                int start = starts[i];
+                int end = i + 1 < starts.Count ? starts[i + 1] : data.Length;
+
+                PinEntry entry = ParseEntry(data, start, end - start);
 
                 if (entry != null)
                 {
                     entries.Add(entry);
                 }
+            }
 
-                position = start + (int)size;
+            if (starts.Count == 0)
+            {
+                // Unknown layout: fall back to scanning the raw value for .lnk paths.
+                foreach (string path in ExtractStrings(data, 0, data.Length))
+                {
+                    if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    string resolved = ResolveLinkCandidate(path);
+
+                    if (resolved != null)
+                    {
+                        entries.Add(new PinEntry { LinkPath = resolved });
+                    }
+                }
             }
 
             return entries;
         }
 
-        private static PinEntry ParseRecord(byte[] data, int offset, int length)
+        private static bool Matches(byte[] data, int offset)
+        {
+            for (int i = 0; i < ShellLinkHeader.Length; i++)
+            {
+                if (data[offset + i] != ShellLinkHeader[i])
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static PinEntry ParseEntry(byte[] data, int offset, int length)
         {
             List<string> strings = ExtractStrings(data, offset, length);
 
@@ -645,7 +780,8 @@ namespace RetroBar.Utilities
                 }
             }
 
-            // Prefer a shortcut inside the pinned folders, then any .lnk we can resolve.
+            // The entry's own target is usually the pin's .lnk in the pinned folder (or one
+            // in ImplicitAppShortcuts for a browser profile); prefer those paths.
             foreach (string value in strings.Where(value => value.IndexOf(@"\user pinned\", StringComparison.OrdinalIgnoreCase) >= 0
                                                             || value.IndexOf(@"\implicitappshortcuts\", StringComparison.OrdinalIgnoreCase) >= 0))
             {
@@ -670,7 +806,16 @@ namespace RetroBar.Utilities
                 }
             }
 
-            if (linkPath == null && packagedId == null)
+            // A pinned app that has no shortcut at all (packaged apps, Chrome/Steam app
+            // shortcuts): read the entry itself as a shell link to get its target/AUMID.
+            string targetPath = null;
+
+            if (linkPath == null)
+            {
+                targetPath = ReadEntryTarget(data, offset, length, ref packagedId);
+            }
+
+            if (linkPath == null && packagedId == null && string.IsNullOrEmpty(targetPath))
             {
                 return null;
             }
@@ -681,32 +826,80 @@ namespace RetroBar.Utilities
             return new PinEntry
             {
                 LinkPath = linkPath,
-                AppUserModelId = linkPath == null ? packagedId : null
+                AppUserModelId = linkPath == null ? packagedId : null,
+                TargetPath = targetPath
             };
         }
 
         /// <summary>
-        /// Fallback for layouts we cannot split into records: scan the raw value for
-        /// .lnk paths, in the order they appear in the value.
+        /// Writes one entry of the taskband value to a temporary .lnk and asks the shell for
+        /// its target/arguments. Only used for pins that have no shortcut file of their own.
         /// </summary>
-        private static List<PinEntry> ParseByScanning(byte[] data)
+        private static string ReadEntryTarget(byte[] data, int offset, int length, ref string packagedId)
         {
-            List<PinEntry> entries = new List<PinEntry>();
+            string tempPath = TempLinkPath;
 
-            foreach (string path in ExtractStrings(data, 0, data.Length).Where(value => value.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)))
+            try
             {
-                string resolved = ResolveLinkCandidate(path);
+                Directory.CreateDirectory(Path.GetDirectoryName(tempPath));
+                File.WriteAllBytes(tempPath, data.Skip(offset).Take(length).ToArray());
 
-                if (resolved != null)
+                IShellLink link = ShellLinkHelper.Load(IntPtr.Zero, tempPath);
+
+                if (link == null)
                 {
-                    entries.Add(new PinEntry { LinkPath = resolved });
+                    return null;
+                }
+
+                string target;
+
+                try
+                {
+                    target = ShellLinkHelper.GetLinkTarget(IntPtr.Zero, tempPath) ?? string.Empty;
+                }
+                catch (Exception)
+                {
+                    target = string.Empty;
+                }
+
+                StringBuilder arguments = new StringBuilder(1024);
+                link.GetArguments(arguments, arguments.Capacity);
+
+                string argumentId = ExtractAppUserModelId(arguments.ToString());
+
+                if (string.IsNullOrEmpty(packagedId) && !string.IsNullOrEmpty(argumentId))
+                {
+                    packagedId = argumentId;
+                }
+
+                Marshal.FinalReleaseComObject(link);
+
+                // The entry may just point at a .lnk (already handled above); a real exe is
+                // what we want here.
+                return target.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? null : target;
+            }
+            catch (Exception ex)
+            {
+                ShellLogger.Debug($"PinnedTaskbarOrder: unable to read a taskband entry: {ex.Message}");
+                return null;
+            }
+            finally
+            {
+                try
+                {
+                    File.Delete(tempPath);
+                }
+                catch (Exception)
+                {
                 }
             }
-
-            return entries;
         }
 
-        private static List<PinEntry> ReadPinnedFolder()
+        private static string TempLinkPath =>
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RetroBar", "taskband-entry.lnk");
+
+        /// <summary>Shortcut files in the Windows pinned folders.</summary>
+        private static List<string> EnumeratePinnedFolderFiles()
         {
             List<string> files = new List<string>();
 
@@ -732,9 +925,40 @@ namespace RetroBar.Utilities
                 ShellLogger.Debug($"PinnedTaskbarOrder: unable to list the pinned folder: {ex.Message}");
             }
 
-            // Without the registry order, the shortcut creation time is the closest thing
-            // to the order in which the pins were added.
-            return files
+            return files;
+        }
+
+        /// <summary>Pins that exist as a shortcut but that the taskband value did not describe.</summary>
+        private static void AddMissingPins(List<PinEntry> entries)
+        {
+            HashSet<string> known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (PinEntry entry in entries)
+            {
+                if (!string.IsNullOrEmpty(entry.LinkPath))
+                {
+                    known.Add(Path.GetFileName(entry.LinkPath));
+                }
+            }
+
+            foreach (string file in EnumeratePinnedFolderFiles().OrderBy(GetCreationTime).ThenBy(path => path, StringComparer.OrdinalIgnoreCase))
+            {
+                string fileName = Path.GetFileName(file);
+
+                if (!known.Add(fileName))
+                {
+                    continue;
+                }
+
+                entries.Add(new PinEntry { LinkPath = file });
+            }
+        }
+
+        private static List<PinEntry> ReadPinnedFolder()
+        {
+            // Without the taskband order, the shortcut creation time is the closest thing to
+            // the order in which the pins were added.
+            return EnumeratePinnedFolderFiles()
                 .OrderBy(GetCreationTime)
                 .ThenBy(path => path, StringComparer.OrdinalIgnoreCase)
                 .Select(path => new PinEntry { LinkPath = path })
@@ -754,8 +978,9 @@ namespace RetroBar.Utilities
         }
 
         /// <summary>
-        /// Turns a string from a pin record into an existing shortcut path. Records may
-        /// carry the full path or only the .lnk file name (the ID list ends with it).
+        /// Turns a string from a pin entry into an existing shortcut path. Entries may carry
+        /// the full path or only the .lnk file name (sometimes with stray characters in
+        /// front of it).
         /// </summary>
         private static string ResolveLinkCandidate(string value)
         {
@@ -768,12 +993,9 @@ namespace RetroBar.Utilities
 
             try
             {
-                if (Path.IsPathRooted(candidate))
+                if (Path.IsPathRooted(candidate) && File.Exists(candidate))
                 {
-                    if (File.Exists(candidate))
-                    {
-                        return candidate;
-                    }
+                    return candidate;
                 }
             }
             catch (Exception)
@@ -792,46 +1014,46 @@ namespace RetroBar.Utilities
                 return null;
             }
 
-            if (string.IsNullOrEmpty(fileName) || !fileName.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrEmpty(fileName))
             {
                 return null;
             }
 
-            try
+            List<string> files = EnumeratePinnedFolderFiles();
+
+            // Exact file name first.
+            foreach (string file in files)
             {
-                string direct = Path.Combine(PinnedFolder, fileName);
-
-                if (File.Exists(direct))
+                if (string.Equals(Path.GetFileName(file), fileName, StringComparison.OrdinalIgnoreCase))
                 {
-                    return direct;
-                }
-
-                string implicitRoot = Environment.ExpandEnvironmentVariables(ImplicitAppShortcutsPath);
-
-                if (Directory.Exists(implicitRoot))
-                {
-                    foreach (string folder in Directory.GetDirectories(implicitRoot))
-                    {
-                        string nested = Path.Combine(folder, fileName);
-
-                        if (File.Exists(nested))
-                        {
-                            return nested;
-                        }
-                    }
+                    return file;
                 }
             }
-            catch (Exception)
+
+            if (!fileName.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
             {
+                return null;
+            }
+
+            // Then a name the extracted text ends with (the ID list may carry stray
+            // characters in front of the file name).
+            foreach (string file in files)
+            {
+                string name = Path.GetFileName(file);
+
+                if (!string.IsNullOrEmpty(name) && candidate.EndsWith(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return file;
+                }
             }
 
             return null;
         }
 
         /// <summary>
-        /// Pulls the readable strings out of a record, in the order they appear. The
-        /// shell writes paths as UTF-16, but some builds keep plain ASCII runs, so both
-        /// are collected.
+        /// Pulls the readable strings out of a byte range, in the order they appear. The
+        /// shell writes paths as UTF-16, but some builds keep plain ASCII runs, so both are
+        /// collected.
         /// </summary>
         private static List<string> ExtractStrings(byte[] data, int offset, int length)
         {
@@ -841,6 +1063,11 @@ namespace RetroBar.Utilities
             if (end > data.Length)
             {
                 end = data.Length;
+            }
+
+            if (offset < 0)
+            {
+                offset = 0;
             }
 
             // UTF-16LE
@@ -892,7 +1119,7 @@ namespace RetroBar.Utilities
 
         private static void FlushString(List<string> results, StringBuilder builder)
         {
-            if (builder.Length >= 4 && results.Count < 4096)
+            if (builder.Length >= 4 && results.Count < 8192)
             {
                 results.Add(builder.ToString());
             }

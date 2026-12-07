@@ -505,6 +505,32 @@ namespace RetroBar.Utilities
             set => Set(ref _preservePinnedTaskOrder, value);
         }
 
+        // Flips the pinned button order, for setups where the taskband list reads the
+        // other way round.
+        private bool _pinnedOrderReversed = false;
+        public bool PinnedOrderReversed
+        {
+            get => _pinnedOrderReversed;
+            set => Set(ref _pinnedOrderReversed, value);
+        }
+
+        // Order of the pinned buttons as the user arranged them in RetroBar (identities:
+        // shortcut path or AppUserModelID). Empty means "use the order from Windows".
+        private List<string> _pinnedAppOrder = new List<string>();
+        public List<string> PinnedAppOrder
+        {
+            get => _pinnedAppOrder;
+            set => Set(ref _pinnedAppOrder, value ?? new List<string>());
+        }
+
+        // Pins the user removed from the RetroBar taskbar although Windows still lists them.
+        private List<string> _hiddenPinnedApps = new List<string>();
+        public List<string> HiddenPinnedApps
+        {
+            get => _hiddenPinnedApps;
+            set => Set(ref _hiddenPinnedApps, value ?? new List<string>());
+        }
+
         // Also show pinned apps that are not running (only meaningful together with
         // PreservePinnedTaskOrder).
         private bool _showClosedPinnedApps = false;

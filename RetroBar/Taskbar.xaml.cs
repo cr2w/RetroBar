@@ -153,6 +153,12 @@ namespace RetroBar
             OnFullScreenLeave();
         }
 
+        /// <summary>Re-reads the pinned apps after pinning/unpinning/rearranging them.</summary>
+        public void RefreshPinnedApps()
+        {
+            TaskListControl?.RefreshPinnedApps();
+        }
+
         private void Settings_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(Settings.Theme))

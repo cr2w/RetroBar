@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
              xmlns:local="clr-namespace:RetroBar.Controls"
              xmlns:converters="clr-namespace:RetroBar.Converters"
+             xmlns:utilities="clr-namespace:RetroBar.Utilities"
              xmlns:dd="urn:gong-wpf-dragdrop"
              Loaded="TaskList_OnLoaded"
              Unloaded="TaskList_OnUnloaded"
@@ -12,6 +13,7 @@
             <converters:DockOrientationConverter x:Key="dockOrientationConverter" />
             <converters:EdgeOrientationConverter x:Key="orientationConverter" />
             <converters:TaskButtonWidthConverter x:Key="taskButtonWidthConverter" />
+            <converters:PinnedButtonWidthConverter x:Key="pinnedButtonWidthConverter" />
 
             <!-- A running window -->
             <ItemContainerTemplate x:Key="WindowTaskTemplate">
@@ -31,11 +33,14 @@
             <ItemContainerTemplate x:Key="PinnedShortcutTemplate">
                 <local:PinnedTaskButton>
                     <local:PinnedTaskButton.Width>
-                        <MultiBinding Converter="{StaticResource taskButtonWidthConverter}">
+                        <MultiBinding Converter="{StaticResource pinnedButtonWidthConverter}">
                             <Binding Path="(ItemsControl.AlternationIndex)" RelativeSource="{RelativeSource Mode=FindAncestor, AncestorType=ContentPresenter}" />
                             <Binding Path="ButtonWidth" RelativeSource="{RelativeSource Mode=FindAncestor, AncestorType=local:TaskList}" />
                             <Binding Path="ExtraWidthCount" RelativeSource="{RelativeSource Mode=FindAncestor, AncestorType=local:TaskList}" />
                             <Binding Path="ButtonsPerRow" RelativeSource="{RelativeSource Mode=FindAncestor, AncestorType=local:TaskList}" />
+                            <Binding Path="IconOnlyTaskButtons" Source="{x:Static utilities:Settings.Instance}" />
+                            <Binding Path="ClosedPinnedAppStyle" Source="{x:Static utilities:Settings.Instance}" />
+                            <Binding Path="TaskButtonMargin" RelativeSource="{RelativeSource Mode=FindAncestor, AncestorType=local:TaskList}" />
                         </MultiBinding>
                     </local:PinnedTaskButton.Width>
                 </local:PinnedTaskButton>

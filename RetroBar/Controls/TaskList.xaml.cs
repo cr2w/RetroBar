@@ -43,6 +43,15 @@ namespace RetroBar.Controls
             set { SetValue(ButtonWidthProperty, value); }
         }
 
+        public static DependencyProperty TaskButtonMarginProperty = DependencyProperty.Register(nameof(TaskButtonMargin), typeof(Thickness), typeof(TaskList), new PropertyMetadata(new Thickness()));
+
+        /// <summary>The margin the current theme puts around a task button.</summary>
+        public Thickness TaskButtonMargin
+        {
+            get { return (Thickness)GetValue(TaskButtonMarginProperty); }
+            set { SetValue(TaskButtonMarginProperty, value); }
+        }
+
         public static DependencyProperty ButtonsPerRowProperty = DependencyProperty.Register(nameof(ButtonsPerRow), typeof(int), typeof(TaskList), new PropertyMetadata(0));
 
         public int ButtonsPerRow
@@ -99,12 +108,16 @@ namespace RetroBar.Controls
 
             TaskButtonLeftMargin = buttonMargin.Left;
             TaskButtonRightMargin = buttonMargin.Right;
+            TaskButtonMargin = buttonMargin;
         }
 
         private void TaskList_OnLoaded(object sender, RoutedEventArgs e)
         {
             SetStyles();
             SetTasksCollection();
+
+            // Let the user drag pinned buttons around; the resulting order is remembered.
+            GongSolutions.Wpf.DragDrop.DragDrop.SetDropHandler(TasksList, this);
         }
 
         private void SetTasksCollection()
@@ -156,6 +169,10 @@ namespace RetroBar.Controls
                 UpdateTaskOrdering();
                 ApplyItemsSource();
             }
+            else if (e.PropertyName == nameof(Settings.PinnedAppOrder) || e.PropertyName == nameof(Settings.PinnedOrderReversed))
+            {
+                RefreshPinnedApps();
+            }
             else if (e.PropertyName == nameof(Settings.ShowClosedPinnedApps))
             {
                 if (Settings.Instance.ShowClosedPinnedApps && Settings.Instance.PreservePinnedTaskOrder)
@@ -175,6 +192,99 @@ namespace RetroBar.Controls
                     SetTaskButtonWidth();
                 }
             }
+        }
+
+        #region Dragging pinned buttons
+
+        void GongSolutions.Wpf.DragDrop.IDropTarget.DragOver(GongSolutions.Wpf.DragDrop.IDropInfo dropInfo)
+        {
+            if (CanRearrangePinned && GetPinIdentity(dropInfo?.Data) != null)
+            {
+                dropInfo.Effects = DragDropEffects.Move;
+                dropInfo.DropTargetAdorner = GongSolutions.Wpf.DragDrop.DropTargetAdorners.Insert;
+                return;
+            }
+
+            dropInfo.Effects = DragDropEffects.None;
+        }
+
+        void GongSolutions.Wpf.DragDrop.IDropTarget.Drop(GongSolutions.Wpf.DragDrop.IDropInfo dropInfo)
+        {
+            if (dropInfo == null || !CanRearrangePinned)
+            {
+                return;
+            }
+
+            string identity = GetPinIdentity(dropInfo.Data);
+
+            if (identity == null)
+            {
+                return;
+            }
+
+            List<string> order = PinnedAppManager.GetCurrentOrder();
+            int from = order.FindIndex(item => string.Equals(item, identity, StringComparison.OrdinalIgnoreCase));
+
+            if (from < 0)
+            {
+                return;
+            }
+
+            // How many pinned buttons sit before the drop position? That is the new slot.
+            int target = 0;
+
+            for (int i = 0; i < dropInfo.InsertIndex && i < combinedTaskItems.Count; i++)
+            {
+                if (combinedTaskItems[i] is PinnedTaskbarItem)
+                {
+                    target++;
+                }
+            }
+
+            order.RemoveAt(from);
+
+            if (target > from)
+            {
+                target--;
+            }
+
+            target = Math.Max(0, Math.Min(target, order.Count));
+
+            if (target == from)
+            {
+                return;
+            }
+
+            order.Insert(target, identity);
+            PinnedAppManager.SaveOrder(order);
+        }
+
+        private static bool CanRearrangePinned =>
+            Settings.Instance.PreservePinnedTaskOrder && Settings.Instance.ShowClosedPinnedApps;
+
+        /// <summary>The pin identity of a dragged item (pinned button or running pinned app).</summary>
+        private static string GetPinIdentity(object item)
+        {
+            switch (item)
+            {
+                case PinnedTaskbarItem pin:
+                    return pin.Identity;
+                case ApplicationWindow window:
+                    return PinnedAppManager.GetPin(window)?.Identity;
+                default:
+                    return null;
+            }
+        }
+
+        #endregion
+
+        /// <summary>
+        /// Re-reads the pinned apps (after pinning, unpinning or rearranging them).
+        /// </summary>
+        public void RefreshPinnedApps()
+        {
+            PinnedTaskbarOrder.Invalidate();
+            ApplyItemsSource();
         }
 
         /// <summary>

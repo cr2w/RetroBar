@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Linq;
 using System.Windows.Media.Animation;
 using ManagedShell.Common.Helpers;
 using ManagedShell.Interop;
@@ -177,6 +178,66 @@ namespace RetroBar.Controls
             }
             MoveMenuItem.IsEnabled = wss == NativeMethods.WindowShowStyle.ShowNormal;
             SizeMenuItem.IsEnabled = wss == NativeMethods.WindowShowStyle.ShowNormal && (ws & (int)NativeMethods.WindowStyles.WS_MAXIMIZEBOX) != 0;
+
+            UpdatePinnedMenuItems();
+        }
+
+        private void UpdatePinnedMenuItems()
+        {
+            bool pinned = PinnedAppManager.IsPinned(Window);
+            bool arrangeable = pinned
+                && Settings.Instance.PreservePinnedTaskOrder
+                && Settings.Instance.ShowClosedPinnedApps;
+
+            PinMenuItem.Visibility = pinned ? Visibility.Collapsed : Visibility.Visible;
+            UnpinMenuItem.Visibility = pinned ? Visibility.Visible : Visibility.Collapsed;
+            MovePinnedLeftMenuItem.Visibility = arrangeable ? Visibility.Visible : Visibility.Collapsed;
+            MovePinnedRightMenuItem.Visibility = arrangeable ? Visibility.Visible : Visibility.Collapsed;
+
+            if (arrangeable)
+            {
+                PinnedTaskbarItem pin = PinnedAppManager.GetPin(Window);
+                int index = pin == null ? -1 : PinnedTaskbarOrder.GetPinnedItems().ToList().FindIndex(item => item.Equals(pin));
+
+                MovePinnedLeftMenuItem.IsEnabled = index > 0;
+                MovePinnedRightMenuItem.IsEnabled = index >= 0 && index < PinnedTaskbarOrder.GetPinnedItems().Count - 1;
+            }
+        }
+
+        private void PinMenuItem_OnClick(object sender, RoutedEventArgs e)
+        {
+            if (PinnedAppManager.TryPin(Window) && Host != null)
+            {
+                Host.RefreshPinnedApps();
+            }
+        }
+
+        private void UnpinMenuItem_OnClick(object sender, RoutedEventArgs e)
+        {
+            if (PinnedAppManager.TryUnpin(Window) && Host != null)
+            {
+                Host.RefreshPinnedApps();
+            }
+        }
+
+        private void MovePinnedLeftMenuItem_OnClick(object sender, RoutedEventArgs e)
+        {
+            MovePinned(-1);
+        }
+
+        private void MovePinnedRightMenuItem_OnClick(object sender, RoutedEventArgs e)
+        {
+            MovePinned(1);
+        }
+
+        private void MovePinned(int offset)
+        {
+            PinnedTaskbarItem pin = PinnedAppManager.GetPin(Window);
+
+            if (pin != null && PinnedAppManager.Move(pin, offset) && Host != null)
+            {
+                Host.RefreshPinnedApps();
+            }
         }
 
         private void CloseMenuItem_OnClick(object sender, RoutedEventArgs e)

@@ -111,6 +111,22 @@
                           Name="EndTaskMenuItem"
                           Visibility="{Binding Source={x:Static utilities:Settings.Instance}, Path=ShowEndTaskButton, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource boolToVisibilityConverter}}">
                 </MenuItem>
+                <MenuItem Header="{DynamicResource pin_to_taskbar}"
+                          Click="PinMenuItem_OnClick"
+                          Name="PinMenuItem"
+                          Visibility="Collapsed" />
+                <MenuItem Header="{DynamicResource unpin_from_taskbar}"
+                          Click="UnpinMenuItem_OnClick"
+                          Name="UnpinMenuItem"
+                          Visibility="Collapsed" />
+                <MenuItem Header="{DynamicResource move_pinned_left}"
+                          Click="MovePinnedLeftMenuItem_OnClick"
+                          Name="MovePinnedLeftMenuItem"
+                          Visibility="Collapsed" />
+                <MenuItem Header="{DynamicResource move_pinned_right}"
+                          Click="MovePinnedRightMenuItem_OnClick"
+                          Name="MovePinnedRightMenuItem"
+                          Visibility="Collapsed" />
                 <MenuItem Header="{DynamicResource close}"
                           Click="CloseMenuItem_OnClick"
                           Name="CloseMenuItem">

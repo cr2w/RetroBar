@@ -226,6 +226,11 @@
                                       ToolTip="{DynamicResource preserve_pin_order_tip}">
                                 <Label Content="{DynamicResource preserve_pin_order}" />
                             </CheckBox>
+                            <CheckBox x:Name="cbReversePinnedOrder"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=PinnedOrderReversed, UpdateSourceTrigger=PropertyChanged}"
+                                      ToolTip="{DynamicResource reverse_pinned_order_tip}">
+                                <Label Content="{DynamicResource reverse_pinned_order}" />
+                            </CheckBox>
                             <CheckBox x:Name="cbShowClosedPinnedApps"
                                       IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=ShowClosedPinnedApps, UpdateSourceTrigger=PropertyChanged}"
                                       IsEnabled="{Binding Source={x:Static Settings:Settings.Instance}, Path=PreservePinnedTaskOrder}"

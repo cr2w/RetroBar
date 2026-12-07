@@ -86,12 +86,22 @@
             </Border>
         </Grid>
         <Button.ContextMenu>
-            <ContextMenu>
+            <ContextMenu Opened="ContextMenu_OnOpened">
                 <MenuItem Header="{DynamicResource pinned_open}"
                           Click="OpenMenuItem_OnClick" />
                 <MenuItem Header="{DynamicResource pinned_open_location}"
                           Click="OpenLocationMenuItem_OnClick"
                           Visibility="{Binding Path=HasShortcut, Converter={StaticResource boolToVisibilityConverter}}" />
+                <Separator />
+                <MenuItem x:Name="UnpinMenuItem"
+                          Header="{DynamicResource unpin_from_taskbar}"
+                          Click="UnpinMenuItem_OnClick" />
+                <MenuItem x:Name="MoveLeftMenuItem"
+                          Header="{DynamicResource move_pinned_left}"
+                          Click="MoveLeftMenuItem_OnClick" />
+                <MenuItem x:Name="MoveRightMenuItem"
+                          Header="{DynamicResource move_pinned_right}"
+                          Click="MoveRightMenuItem_OnClick" />
             </ContextMenu>
         </Button.ContextMenu>
     </Button>

@@ -78,6 +78,12 @@
     <s:String x:Key="version">Version {0}</s:String>
     <s:String x:Key="visit_on_github">Visit RetroBar on GitHub</s:String>
     <s:String x:Key="taskbar_scale">Taskbar scale</s:String>
+    <s:String x:Key="pin_to_taskbar">_Pin to taskbar</s:String>
+    <s:String x:Key="unpin_from_taskbar">_Unpin from taskbar</s:String>
+    <s:String x:Key="move_pinned_left">Move pinned button _left</s:String>
+    <s:String x:Key="move_pinned_right">Move pinned button _right</s:String>
+    <s:String x:Key="reverse_pinned_order">Reverse the pinned button order</s:String>
+    <s:String x:Key="reverse_pinned_order_tip">Turn this on if the pinned buttons appear mirrored (right to left) compared to your Windows taskbar.</s:String>
     <s:String x:Key="show_closed_pinned_apps">Show _pinned apps that are not running</s:String>
     <s:String x:Key="show_closed_pinned_apps_tip">Adds a taskbar button for every pinned app that has no open window. Needs "Preserve original taskbar pin order" so the buttons stay in the right place. Click such a button to launch the app.</s:String>
     <s:String x:Key="closed_pinned_app_style">Closed pinned apps show:</s:String>
