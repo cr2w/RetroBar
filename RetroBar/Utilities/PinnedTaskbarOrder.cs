@@ -60,6 +60,15 @@ namespace RetroBar.Utilities
                     try
                     {
                         _icon = IconImageConverter.GetImageFromAssociatedIcon(LinkPath, IconSize.Small);
+
+                        if (_icon == null && !string.IsNullOrEmpty(TargetPath) && File.Exists(TargetPath)
+                            && !string.Equals(Path.GetFileName(TargetPath), "explorer.exe", StringComparison.OrdinalIgnoreCase))
+                        {
+                            // Fall back to the target executable, but not for UWP shortcuts
+                            // (those point at explorer.exe and would show Explorer's icon).
+                            _icon = IconImageConverter.GetImageFromAssociatedIcon(TargetPath, IconSize.Small);
+                        }
+
                         (_icon as System.Windows.Freezable)?.Freeze();
                     }
                     catch (Exception)
