@@ -152,6 +152,26 @@ Adds a taskbar button for every pinned app that has no open window, in the same 
 its window would appear. It is only enabled while **Preserve original taskbar pin
 order** is on, because the button positions come from the same pin list.
 
+The button list is the pinned list itself, in the taskbar order Explorer stores:
+
+- the order comes from `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband`,
+  value `FavoritesResolve`, which is a run of records (a little-endian `u32` size
+  followed by a shell link), one per pin, **left to right on the taskbar**;
+- a classic app's record links to its `.lnk` in
+  `%AppData%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar` (or
+  `ImplicitAppShortcuts\<hash>\`), which is where the target and icon come from;
+- a packaged app's record only carries its `AppUserModelID` (`Package_hash!App`) and
+  has no file at all — those pins used to be skipped, which shifted every pin after
+  them, so they are now resolved through the shell (`shell:AppsFolder\<AUMID>`) for
+  their name and icon, and launched with `IApplicationActivationManager`.
+
+A running window is matched to a pin by AppUserModelID (then package family), then by
+full executable path, then by executable file name, then by executable name without
+extension — so a running app fills its own slot instead of appearing twice. Windows
+of apps that are **not pinned always go to the right of all pinned buttons**, exactly
+like the Windows taskbar. Turning on *Properties → Advanced → Debug logging* writes
+the resolved pin list (`PinnedTaskbarOrder: pin 0: …`) to the RetroBar log.
+
 How those buttons look is selectable right below the option:
 
 - **Icon and name** (default): reads like a normal task button,
@@ -171,7 +191,7 @@ default, so themes look exactly as before):
 | Option | Effect |
 | --- | --- |
 | **Narrower task buttons** | task buttons are ~15% narrower, with a smaller minimum width and 2px less spacing |
-| **Show only icons on task buttons** | hides task button labels and centres the icon, so many more windows fit |
+| **Show only icons on task buttons** | hides task button labels and centres the icon, so many more windows fit; the button keeps enough width for the icon and the theme's button padding, so icons are never clipped |
 | **Tighter notification area spacing** | reduces the margin between tray icons and around the clock |
 
 The overrides are applied on top of the current theme and removed again when a toggle
