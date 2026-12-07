@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Windows;
 using System.Windows.Media;
 using ManagedShell.Common.Helpers;
 using ManagedShell.Common.Logging;
@@ -142,8 +143,9 @@ namespace RetroBar.Utilities
         private static IShellItem CreateShellItem(string appUserModelId)
         {
             string parsingName = @"shell:AppsFolder\" + appUserModelId;
+            Guid interfaceId = typeof(IShellItem).GUID;
 
-            SHCreateItemFromParsingName(parsingName, IntPtr.Zero, typeof(IShellItem).GUID, out object item);
+            SHCreateItemFromParsingName(parsingName, IntPtr.Zero, ref interfaceId, out object item);
 
             return item as IShellItem;
         }
