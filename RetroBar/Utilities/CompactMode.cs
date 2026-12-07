@@ -45,6 +45,12 @@ namespace RetroBar.Utilities
             }
         }
 
+        // Small task icon (see the "TaskIcon" style in the themes) plus its spacing, and an
+        // allowance for the padding/borders a task button template adds around its content.
+        private const double IconWidth = 16d;
+        private const double IconSpacing = 3d;
+        private const double ButtonChrome = 22d;
+
         private static void Restore()
         {
             foreach (string key in overriddenKeys)
@@ -86,9 +92,12 @@ namespace RetroBar.Utilities
                 margin = currentMargin.Left + currentMargin.Right;
             }
 
-            // Wide enough for a small icon plus the button borders.
-            Override("TaskButtonWidth", Math.Max(32d, 28d + margin));
-            Override("TaskButtonMinWidth", Math.Max(28d, 24d + margin));
+            // A small icon is 16px wide with 3px spacing, and the themes' button templates
+            // add about 18px of padding/borders. Anything narrower clips the icon, so this
+            // stays comfortably above that.
+            double iconWidth = IconWidth + IconSpacing + ButtonChrome;
+            Override("TaskButtonWidth", Math.Max(40d, iconWidth + margin));
+            Override("TaskButtonMinWidth", Math.Max(40d, iconWidth + margin));
 
             WrapStyle("TaskLabel", typeof(TextBlock), style => style.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed)));
         }

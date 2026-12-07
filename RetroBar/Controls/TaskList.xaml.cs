@@ -530,8 +530,10 @@ namespace RetroBar.Controls
             }
             else if (maxWidth < minWidth)
             {
+                // Not even the minimum width fits: let the row scroll, but never go
+                // below the minimum (a button narrower than its icon/content clips it).
                 ExtraWidthCount = 0;
-                ButtonWidth = Math.Ceiling(defaultWidth / 2);
+                ButtonWidth = Math.Max(minWidth, Math.Ceiling(defaultWidth / 2));
                 SetScrollable(true);
             }
             else

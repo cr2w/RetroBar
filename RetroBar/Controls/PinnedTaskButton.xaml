@@ -1,7 +1,11 @@
 <UserControl x:Class="RetroBar.Controls.PinnedTaskButton"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:utilities="clr-namespace:RetroBar.Utilities">
+             xmlns:utilities="clr-namespace:RetroBar.Utilities"
+             xmlns:converters="clr-namespace:RetroBar.Converters">
+    <UserControl.Resources>
+        <converters:BoolToVisibilityConverter x:Key="boolToVisibilityConverter" />
+    </UserControl.Resources>
     <Button Name="AppButton"
             Style="{DynamicResource TaskButton}"
             Click="AppButton_OnClick"
@@ -44,6 +48,14 @@
                                 <Setter Property="HorizontalAlignment"
                                         Value="Center" />
                             </DataTrigger>
+                            <!-- The global icon-only task button setting applies here too. -->
+                            <DataTrigger Binding="{Binding Source={x:Static utilities:Settings.Instance}, Path=IconOnlyTaskButtons, UpdateSourceTrigger=PropertyChanged}"
+                                         Value="True">
+                                <Setter Property="Grid.ColumnSpan"
+                                        Value="2" />
+                                <Setter Property="HorizontalAlignment"
+                                        Value="Center" />
+                            </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
@@ -61,6 +73,11 @@
                                 <Setter Property="Visibility"
                                         Value="Collapsed" />
                             </DataTrigger>
+                            <DataTrigger Binding="{Binding Source={x:Static utilities:Settings.Instance}, Path=IconOnlyTaskButtons, UpdateSourceTrigger=PropertyChanged}"
+                                         Value="True">
+                                <Setter Property="Visibility"
+                                        Value="Collapsed" />
+                            </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
@@ -73,7 +90,8 @@
                 <MenuItem Header="{DynamicResource pinned_open}"
                           Click="OpenMenuItem_OnClick" />
                 <MenuItem Header="{DynamicResource pinned_open_location}"
-                          Click="OpenLocationMenuItem_OnClick" />
+                          Click="OpenLocationMenuItem_OnClick"
+                          Visibility="{Binding Path=HasShortcut, Converter={StaticResource boolToVisibilityConverter}}" />
             </ContextMenu>
         </Button.ContextMenu>
     </Button>

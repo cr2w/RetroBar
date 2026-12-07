@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
-using ManagedShell.Common.Helpers;
 using ManagedShell.Common.Logging;
 using RetroBar.Utilities;
 
@@ -27,19 +26,7 @@ namespace RetroBar.Controls
 
         private void Launch()
         {
-            if (Item == null)
-            {
-                return;
-            }
-
-            try
-            {
-                ShellHelper.StartProcess(Item.LinkPath);
-            }
-            catch (Exception ex)
-            {
-                ShellLogger.Error($"PinnedTaskButton: unable to launch {Item.LinkPath}: {ex.Message}");
-            }
+            Item?.Launch();
         }
 
         private void OpenMenuItem_OnClick(object sender, RoutedEventArgs e)
@@ -49,7 +36,7 @@ namespace RetroBar.Controls
 
         private void OpenLocationMenuItem_OnClick(object sender, RoutedEventArgs e)
         {
-            if (Item == null)
+            if (Item == null || !Item.HasShortcut)
             {
                 return;
             }
