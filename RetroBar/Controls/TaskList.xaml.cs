@@ -17,7 +17,7 @@ namespace RetroBar.Controls
     /// <summary>
     /// Interaction logic for TaskList.xaml
     /// </summary>
-    public partial class TaskList : UserControl
+    public partial class TaskList : UserControl, GongSolutions.Wpf.DragDrop.IDropTarget
     {
         private bool isLoaded;
         private bool isScrollable;
@@ -196,7 +196,7 @@ namespace RetroBar.Controls
 
         #region Dragging pinned buttons
 
-        void GongSolutions.Wpf.DragDrop.IDropTarget.DragOver(GongSolutions.Wpf.DragDrop.IDropInfo dropInfo)
+        public void DragOver(GongSolutions.Wpf.DragDrop.IDropInfo dropInfo)
         {
             if (CanRearrangePinned && GetPinIdentity(dropInfo?.Data) != null)
             {
@@ -208,7 +208,7 @@ namespace RetroBar.Controls
             dropInfo.Effects = DragDropEffects.None;
         }
 
-        void GongSolutions.Wpf.DragDrop.IDropTarget.Drop(GongSolutions.Wpf.DragDrop.IDropInfo dropInfo)
+        public void Drop(GongSolutions.Wpf.DragDrop.IDropInfo dropInfo)
         {
             if (dropInfo == null || !CanRearrangePinned)
             {
