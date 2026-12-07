@@ -3,7 +3,10 @@ using ManagedShell.WindowsTasks;
 using ManagedShell.Common.Helpers;
 using RetroBar.Utilities;
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -24,6 +27,13 @@ namespace RetroBar.Controls
         private double TaskButtonRightMargin;
         private ICollectionView taskbarItems;
         private TaskOrderComparer taskOrderComparer;
+        private readonly ObservableCollection<object> combinedTaskItems = new ObservableCollection<object>();
+
+        /// <summary>
+        /// True when pinned-but-closed apps should be shown as extra taskbar buttons.
+        /// Only available together with the Windows pin order.
+        /// </summary>
+        private bool ShowPinnedShortcuts => Settings.Instance.PreservePinnedTaskOrder && Settings.Instance.ShowClosedPinnedApps;
 
         public static DependencyProperty ButtonWidthProperty = DependencyProperty.Register(nameof(ButtonWidth), typeof(double), typeof(TaskList), new PropertyMetadata(new double()));
 
@@ -108,7 +118,7 @@ namespace RetroBar.Controls
                     taskbarItems.Filter = Tasks_Filter;
                 }
 
-                TasksList.ItemsSource = taskbarItems;
+                ApplyItemsSource();
 
                 Settings.Instance.PropertyChanged += Settings_PropertyChanged;
                 PinnedTaskbarOrder.OrderChanged += PinnedTaskbarOrder_OrderChanged;
@@ -144,7 +154,156 @@ namespace RetroBar.Controls
             else if (e.PropertyName == nameof(Settings.PreservePinnedTaskOrder))
             {
                 UpdateTaskOrdering();
+                ApplyItemsSource();
             }
+            else if (e.PropertyName == nameof(Settings.ShowClosedPinnedApps))
+            {
+                if (Settings.Instance.ShowClosedPinnedApps && Settings.Instance.PreservePinnedTaskOrder)
+                {
+                    PinnedTaskbarOrder.EnsureWatcher();
+                }
+
+                ApplyItemsSource();
+            }
+            else if (e.PropertyName == nameof(Settings.CompactTaskButtons) || e.PropertyName == nameof(Settings.IconOnlyTaskButtons))
+            {
+                CompactMode.Apply();
+
+                if (IsLoaded)
+                {
+                    SetStyles();
+                    SetTaskButtonWidth();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Shows the running windows, or (when enabled) a mix of running windows and
+        /// pinned apps that are not running.
+        /// </summary>
+        private void ApplyItemsSource()
+        {
+            if (taskbarItems == null)
+            {
+                return;
+            }
+
+            if (ShowPinnedShortcuts)
+            {
+                PinnedTaskbarOrder.EnsureWatcher();
+                SyncCombinedTaskItems();
+
+                if (!ReferenceEquals(TasksList.ItemsSource, combinedTaskItems))
+                {
+                    TasksList.ItemsSource = combinedTaskItems;
+                }
+            }
+            else
+            {
+                if (!ReferenceEquals(TasksList.ItemsSource, taskbarItems))
+                {
+                    TasksList.ItemsSource = taskbarItems;
+                }
+
+                if (combinedTaskItems.Count > 0)
+                {
+                    combinedTaskItems.Clear();
+                }
+            }
+
+            SetTaskButtonWidth();
+        }
+
+        /// <summary>
+        /// Brings the combined list in sync with the current windows and pinned apps,
+        /// keeping already shown items in place (so buttons are not recreated).
+        /// </summary>
+        private void SyncCombinedTaskItems()
+        {
+            if (!ShowPinnedShortcuts || taskbarItems == null)
+            {
+                return;
+            }
+
+            List<object> desired = BuildCombinedTaskItems();
+
+            for (int i = combinedTaskItems.Count - 1; i >= 0; i--)
+            {
+                if (!desired.Contains(combinedTaskItems[i]))
+                {
+                    combinedTaskItems.RemoveAt(i);
+                }
+            }
+
+            for (int i = 0; i < desired.Count; i++)
+            {
+                object item = desired[i];
+                int currentIndex = combinedTaskItems.IndexOf(item);
+
+                if (currentIndex == -1)
+                {
+                    combinedTaskItems.Insert(i, item);
+                }
+                else if (currentIndex != i)
+                {
+                    combinedTaskItems.Move(currentIndex, i);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Windows grouped by their pinned position, pinned apps without windows in
+        /// between them, then the remaining windows.
+        /// </summary>
+        private List<object> BuildCombinedTaskItems()
+        {
+            List<object> result = new List<object>();
+
+            List<ApplicationWindow> windows = taskbarItems.Cast<object>().OfType<ApplicationWindow>().ToList();
+            Dictionary<int, List<ApplicationWindow>> windowsByPin = new Dictionary<int, List<ApplicationWindow>>();
+            List<ApplicationWindow> unpinnedWindows = new List<ApplicationWindow>();
+
+            foreach (ApplicationWindow window in windows)
+            {
+                int pinIndex = PinnedTaskbarOrder.GetPinnedOrderIndex(window);
+
+                if (pinIndex == int.MaxValue)
+                {
+                    unpinnedWindows.Add(window);
+                    continue;
+                }
+
+                if (!windowsByPin.TryGetValue(pinIndex, out List<ApplicationWindow> list))
+                {
+                    list = new List<ApplicationWindow>();
+                    windowsByPin[pinIndex] = list;
+                }
+
+                list.Add(window);
+            }
+
+            IReadOnlyList<PinnedTaskbarItem> pinnedItems = PinnedTaskbarOrder.GetPinnedItems();
+
+            for (int i = 0; i < pinnedItems.Count; i++)
+            {
+                if (windowsByPin.TryGetValue(i, out List<ApplicationWindow> pinnedWindows))
+                {
+                    result.AddRange(pinnedWindows);
+                }
+                else if (pinnedItems[i].Exists)
+                {
+                    result.Add(pinnedItems[i]);
+                }
+            }
+
+            foreach (KeyValuePair<int, List<ApplicationWindow>> pair in windowsByPin.Where(pair => pair.Key >= pinnedItems.Count).OrderBy(pair => pair.Key))
+            {
+                result.AddRange(pair.Value);
+            }
+
+            result.AddRange(unpinnedWindows);
+
+            return result;
         }
 
         /// <summary>
@@ -192,40 +351,83 @@ namespace RetroBar.Controls
 
             taskOrderComparer?.RebuildSourceIndexes();
             taskbarItems?.Refresh();
+            SyncCombinedTaskItems();
         }
         private void TaskList_TaskbarHotkeyPressed(object sender, HotkeyManager.TaskbarHotkeyEventArgs e)
         {
-            if (Settings.Instance.WinNumHotkeysAction == WinNumHotkeysOption.SwitchTasks && Host.Screen.Primary)
+            if (Settings.Instance.WinNumHotkeysAction != WinNumHotkeysOption.SwitchTasks || !Host.Screen.Primary)
             {
-                try
+                return;
+            }
+
+            if (ShowPinnedShortcuts)
+            {
+                // The visible list includes pinned apps that are not running, so
+                // numbers follow what the user actually sees.
+                if (e.index < 0 || e.index >= combinedTaskItems.Count)
                 {
-                    bool exists = taskbarItems.MoveCurrentToPosition(e.index);
+                    return;
+                }
 
-                    if (exists)
+                object item = combinedTaskItems[e.index];
+
+                if (item is PinnedTaskbarItem shortcut)
+                {
+                    try
                     {
-                        ApplicationWindow window = taskbarItems.CurrentItem as ApplicationWindow;
-
-                        if (e.isShiftPressed)
-                        {
-                            // Open new instance when Shift is pressed
-                            ShellHelper.StartProcess(window.IsUWP ? "appx:" + window.AppUserModelID : window.WinFileName);
-                        }
-                        else
-                        {
-                            // Normal behavior - switch to existing window
-                            if (window.State == ApplicationWindow.WindowState.Active && window.CanMinimize)
-                            {
-                                window.Minimize();
-                            }
-                            else
-                            {
-                                window.BringToFront();
-                            }
-                        }
+                        ShellHelper.StartProcess(shortcut.LinkPath);
+                    }
+                    catch (Exception ex)
+                    {
+                        ManagedShell.Common.Logging.ShellLogger.Error($"TaskList: unable to launch {shortcut.LinkPath}: {ex.Message}");
                     }
 
+                    return;
                 }
-                catch (ArgumentOutOfRangeException) { }
+
+                if (item is ApplicationWindow shortcutWindow)
+                {
+                    ActivateWindow(shortcutWindow, e.isShiftPressed);
+                }
+
+                return;
+            }
+
+            try
+            {
+                bool exists = taskbarItems.MoveCurrentToPosition(e.index);
+
+                if (exists)
+                {
+                    ApplicationWindow window = taskbarItems.CurrentItem as ApplicationWindow;
+
+                    if (window != null)
+                    {
+                        ActivateWindow(window, e.isShiftPressed);
+                    }
+                }
+            }
+            catch (ArgumentOutOfRangeException) { }
+        }
+
+        private static void ActivateWindow(ApplicationWindow window, bool newInstance)
+        {
+            if (newInstance)
+            {
+                // Open new instance when Shift is pressed
+                ShellHelper.StartProcess(window.IsUWP ? "appx:" + window.AppUserModelID : window.WinFileName);
+            }
+            else
+            {
+                // Normal behavior - switch to existing window
+                if (window.State == ApplicationWindow.WindowState.Active && window.CanMinimize)
+                {
+                    window.Minimize();
+                }
+                else
+                {
+                    window.BringToFront();
+                }
             }
         }
 
@@ -285,6 +487,7 @@ namespace RetroBar.Controls
         private void GroupedWindows_CollectionChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
         {
             taskOrderComparer?.RebuildSourceIndexes();
+            SyncCombinedTaskItems();
             SetTaskButtonWidth();
         }
 

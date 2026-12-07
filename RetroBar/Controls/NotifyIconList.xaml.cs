@@ -1,4 +1,5 @@
 ﻿using GongSolutions.Wpf.DragDrop;
+using ManagedShell.AppBar;
 using ManagedShell.WindowsTray;
 using RetroBar.Extensions;
 using RetroBar.Utilities;
@@ -10,6 +11,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Threading;
 using Tray = ManagedShell.WindowsTray;
@@ -25,6 +27,8 @@ namespace RetroBar.Controls
         private ObservableCollection<Tray.NotifyIcon> promotedIcons = new ObservableCollection<Tray.NotifyIcon>();
         private NotifyIconDropHandler dropHandler;
         private ListCollectionView collectionView;
+        private ListCollectionView hiddenCollectionView;
+        private DispatcherTimer traySyncTimer;
 
         public static DependencyProperty NotificationAreaProperty = DependencyProperty.Register(nameof(NotificationArea), typeof(NotificationArea), typeof(NotifyIconList), new PropertyMetadata(NotificationAreaChangedCallback));
 
@@ -39,31 +43,73 @@ namespace RetroBar.Controls
             InitializeComponent();
         }
 
+        /// <summary>
+        /// True when icons are hidden behind the chevron. In popup mode the tray
+        /// stays collapsed while the popup is open (like Windows XP).
+        /// </summary>
         private bool IsCollapsed()
         {
-            return Settings.Instance.CollapseNotifyIcons && NotifyIconToggleButton.IsChecked != true;
+            return Settings.Instance.CollapseNotifyIcons
+                && (Settings.Instance.CollapsedTrayPopup || NotifyIconToggleButton.IsChecked != true);
+        }
+
+        /// <summary>
+        /// True when the icon belongs on the visible taskbar (either because the user
+        /// pinned it here, or because Windows keeps it on the real taskbar and the
+        /// tray is set to mirror Windows).
+        /// </summary>
+        private bool IsInTray(Tray.NotifyIcon icon)
+        {
+            if (!IsCollapsed())
+            {
+                return true;
+            }
+
+            if (icon.IsPinned)
+            {
+                return true;
+            }
+
+            return Settings.Instance.SyncTrayWithWindows && WindowsTrayPromotion.IsPromoted(icon);
+        }
+
+        private bool IsHiddenByUser(Tray.NotifyIcon notifyIcon)
+        {
+            return notifyIcon.IsHidden || notifyIcon.GetBehavior() == NotifyIconBehavior.Remove;
         }
 
         private void Settings_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(Settings.CollapseNotifyIcons))
+            if (e.PropertyName == nameof(Settings.CollapseNotifyIcons)
+                || e.PropertyName == nameof(Settings.CollapsedTrayPopup)
+                || e.PropertyName == nameof(Settings.SyncTrayWithWindows))
             {
-                if (Settings.Instance.CollapseNotifyIcons)
+                if (!Settings.Instance.CollapseNotifyIcons || !Settings.Instance.CollapsedTrayPopup)
                 {
-                    SetToggleVisibility();
+                    HiddenIconsPopup.IsOpen = false;
                 }
-                else
+
+                if (!Settings.Instance.CollapseNotifyIcons)
                 {
                     NotifyIconToggleButton.IsChecked = false;
-                    NotifyIconToggleButton.Visibility = Visibility.Collapsed;
                 }
-                collectionView?.Refresh();
+
+                WindowsTrayPromotion.Invalidate();
+                UpdateTraySyncTimer();
+                RefreshTray();
+                SetToggleVisibility();
             }
             else if (e.PropertyName == nameof(Settings.InvertIconsMode) || e.PropertyName == nameof(Settings.InvertNotifyIcons) || e.PropertyName == nameof(Settings.NotifyIconOrder))
             {
                 // Reload icons
-                collectionView?.Refresh();
+                RefreshTray();
             }
+        }
+
+        private void RefreshTray()
+        {
+            collectionView?.Refresh();
+            hiddenCollectionView?.Refresh();
         }
 
         private void SetNotificationAreaCollections()
@@ -84,12 +130,58 @@ namespace RetroBar.Controls
                 collectionViewShaping.LiveFilteringProperties.Add("IsPinned");
                 NotifyIcons.ItemsSource = collectionView;
 
-                if (Settings.Instance.CollapseNotifyIcons)
-                {
-                    SetToggleVisibility();
-                }
+                hiddenCollectionView = new ListCollectionView(NotificationArea.TrayIcons);
+                hiddenCollectionView.CustomSort = new NotifyIconComparer(this);
+                hiddenCollectionView.Filter = HiddenNotifyIcons_Filter;
+                var hiddenCollectionViewShaping = hiddenCollectionView as ICollectionViewLiveShaping;
+                hiddenCollectionViewShaping.IsLiveFiltering = true;
+                hiddenCollectionViewShaping.LiveFilteringProperties.Add("IsHidden");
+                hiddenCollectionViewShaping.LiveFilteringProperties.Add("IsPinned");
+                HiddenNotifyIcons.ItemsSource = hiddenCollectionView;
+
+                // The popup lives outside the taskbar window, so it needs to be told
+                // which taskbar the icons belong to.
+                HiddenNotifyIcons.Tag = Window.GetWindow(this);
 
                 _isLoaded = true;
+
+                UpdateTraySyncTimer();
+                SetToggleVisibility();
+            }
+        }
+
+        private void UpdateTraySyncTimer()
+        {
+            bool needed = _isLoaded
+                && Settings.Instance.CollapseNotifyIcons
+                && Settings.Instance.SyncTrayWithWindows;
+
+            if (needed)
+            {
+                if (traySyncTimer == null)
+                {
+                    traySyncTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+                    traySyncTimer.Tick += TraySyncTimer_Tick;
+                }
+
+                if (!traySyncTimer.IsEnabled)
+                {
+                    traySyncTimer.Start();
+                }
+            }
+            else if (traySyncTimer != null && traySyncTimer.IsEnabled)
+            {
+                traySyncTimer.Stop();
+            }
+        }
+
+        private void TraySyncTimer_Tick(object sender, EventArgs e)
+        {
+            // Only rebuild the tray when Windows actually promoted or unpromoted an icon.
+            if (WindowsTrayPromotion.RefreshAndCheckChanged())
+            {
+                RefreshTray();
+                SetToggleVisibility();
             }
         }
 
@@ -105,9 +197,16 @@ namespace RetroBar.Controls
         {
             if (icon is Tray.NotifyIcon notifyIcon)
             {
-                return (!IsCollapsed() || notifyIcon.IsPinned)
-                    && !notifyIcon.IsHidden
-                    && notifyIcon.GetBehavior() != NotifyIconBehavior.Remove;
+                return IsInTray(notifyIcon) && !IsHiddenByUser(notifyIcon);
+            }
+            return false;
+        }
+
+        private bool HiddenNotifyIcons_Filter(object icon)
+        {
+            if (icon is Tray.NotifyIcon notifyIcon)
+            {
+                return !IsHiddenByUser(notifyIcon) && !IsInTray(notifyIcon);
             }
             return false;
         }
@@ -179,6 +278,10 @@ namespace RetroBar.Controls
         {
             SetNotificationAreaCollections();
 
+            // The popup lives outside the taskbar window, so it needs to be told
+            // which taskbar its icons belong to.
+            HiddenNotifyIcons.Tag = Window.GetWindow(this);
+
             // Set up drag/drop handler
             if (dropHandler == null)
             {
@@ -202,6 +305,9 @@ namespace RetroBar.Controls
                 Settings.Instance.PropertyChanged -= Settings_PropertyChanged;
             }
 
+            traySyncTimer?.Stop();
+            HiddenIconsPopup.IsOpen = false;
+
             _isLoaded = false;
         }
 
@@ -212,14 +318,62 @@ namespace RetroBar.Controls
 
         private void NotifyIconToggleButton_OnClick(object sender, RoutedEventArgs e)
         {
-            collectionView?.Refresh();
+            if (Settings.Instance.CollapsedTrayPopup)
+            {
+                if (NotifyIconToggleButton.IsChecked == true)
+                {
+                    OpenHiddenIconsPopup();
+                }
+                else
+                {
+                    HiddenIconsPopup.IsOpen = false;
+                }
+            }
+            else
+            {
+                RefreshTray();
+            }
+        }
+
+        private void OpenHiddenIconsPopup()
+        {
+            hiddenCollectionView?.Refresh();
+            UpdatePopupPlacement();
+            HiddenIconsPopup.IsOpen = true;
+        }
+
+        private void UpdatePopupPlacement()
+        {
+            // The popup opens towards the middle of the screen, regardless of the
+            // taskbar edge, and stays next to the chevron.
+            switch (Settings.Instance.Edge)
+            {
+                case AppBarEdge.Top:
+                    HiddenIconsPopup.Placement = PlacementMode.Bottom;
+                    break;
+                case AppBarEdge.Left:
+                    HiddenIconsPopup.Placement = PlacementMode.Right;
+                    break;
+                case AppBarEdge.Right:
+                    HiddenIconsPopup.Placement = PlacementMode.Left;
+                    break;
+                default:
+                    HiddenIconsPopup.Placement = PlacementMode.Top;
+                    break;
+            }
+        }
+
+        private void HiddenIconsPopup_OnClosed(object sender, EventArgs e)
+        {
+            if (NotifyIconToggleButton.IsChecked == true)
+            {
+                NotifyIconToggleButton.IsChecked = false;
+            }
         }
 
         private void SetToggleVisibility()
         {
-            if (!Settings.Instance.CollapseNotifyIcons) return;
-
-            if (NotificationArea.UnpinnedIcons.IsEmpty)
+            if (!Settings.Instance.CollapseNotifyIcons)
             {
                 NotifyIconToggleButton.Visibility = Visibility.Collapsed;
 
@@ -227,6 +381,23 @@ namespace RetroBar.Controls
                 {
                     NotifyIconToggleButton.IsChecked = false;
                 }
+
+                HiddenIconsPopup.IsOpen = false;
+                return;
+            }
+
+            hiddenCollectionView?.Refresh();
+
+            if (hiddenCollectionView == null || hiddenCollectionView.Count == 0)
+            {
+                NotifyIconToggleButton.Visibility = Visibility.Collapsed;
+
+                if (NotifyIconToggleButton.IsChecked == true)
+                {
+                    NotifyIconToggleButton.IsChecked = false;
+                }
+
+                HiddenIconsPopup.IsOpen = false;
             }
             else
             {

@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="RetroBar.Controls.TaskList"
+<UserControl x:Class="RetroBar.Controls.TaskList"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
              xmlns:local="clr-namespace:RetroBar.Controls"
@@ -12,6 +12,38 @@
             <converters:DockOrientationConverter x:Key="dockOrientationConverter" />
             <converters:EdgeOrientationConverter x:Key="orientationConverter" />
             <converters:TaskButtonWidthConverter x:Key="taskButtonWidthConverter" />
+
+            <!-- A running window -->
+            <ItemContainerTemplate x:Key="WindowTaskTemplate">
+                <local:TaskButton Host="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType=local:TaskList}}">
+                    <local:TaskButton.Width>
+                        <MultiBinding Converter="{StaticResource taskButtonWidthConverter}">
+                            <Binding Path="(ItemsControl.AlternationIndex)" RelativeSource="{RelativeSource Mode=FindAncestor, AncestorType=ContentPresenter}" />
+                            <Binding Path="ButtonWidth" RelativeSource="{RelativeSource Mode=FindAncestor, AncestorType=local:TaskList}" />
+                            <Binding Path="ExtraWidthCount" RelativeSource="{RelativeSource Mode=FindAncestor, AncestorType=local:TaskList}" />
+                            <Binding Path="ButtonsPerRow" RelativeSource="{RelativeSource Mode=FindAncestor, AncestorType=local:TaskList}" />
+                        </MultiBinding>
+                    </local:TaskButton.Width>
+                </local:TaskButton>
+            </ItemContainerTemplate>
+
+            <!-- A pinned app that is not running -->
+            <ItemContainerTemplate x:Key="PinnedShortcutTemplate">
+                <local:PinnedTaskButton>
+                    <local:PinnedTaskButton.Width>
+                        <MultiBinding Converter="{StaticResource taskButtonWidthConverter}">
+                            <Binding Path="(ItemsControl.AlternationIndex)" RelativeSource="{RelativeSource Mode=FindAncestor, AncestorType=ContentPresenter}" />
+                            <Binding Path="ButtonWidth" RelativeSource="{RelativeSource Mode=FindAncestor, AncestorType=local:TaskList}" />
+                            <Binding Path="ExtraWidthCount" RelativeSource="{RelativeSource Mode=FindAncestor, AncestorType=local:TaskList}" />
+                            <Binding Path="ButtonsPerRow" RelativeSource="{RelativeSource Mode=FindAncestor, AncestorType=local:TaskList}" />
+                        </MultiBinding>
+                    </local:PinnedTaskButton.Width>
+                </local:PinnedTaskButton>
+            </ItemContainerTemplate>
+
+            <local:TaskItemTemplateSelector x:Key="taskItemTemplateSelector"
+                                            WindowTemplate="{StaticResource WindowTaskTemplate}"
+                                            ShortcutTemplate="{StaticResource PinnedShortcutTemplate}" />
         </ResourceDictionary>
     </UserControl.Resources>
     <DockPanel>
@@ -31,6 +63,7 @@
             <ItemsControl x:Name="TasksList"
                           Focusable="False"
                           HorizontalAlignment="Stretch"
+                          ItemTemplateSelector="{StaticResource taskItemTemplateSelector}"
                           dd:DragDrop.IsDragSource="True"
                           dd:DragDrop.IsDropTarget="True"
                           dd:DragDrop.DragDropContext="TaskList">
@@ -45,20 +78,6 @@
                         </WrapPanel>
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <ItemContainerTemplate>
-                        <local:TaskButton Host="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType=local:TaskList}}">
-                            <local:TaskButton.Width>
-                                <MultiBinding Converter="{StaticResource taskButtonWidthConverter}">
-                                    <Binding Path="(ItemsControl.AlternationIndex)" RelativeSource="{RelativeSource Mode=FindAncestor, AncestorType=ContentPresenter}" />
-                                    <Binding Path="ButtonWidth" RelativeSource="{RelativeSource Mode=FindAncestor, AncestorType=local:TaskList}" />
-                                    <Binding Path="ExtraWidthCount" RelativeSource="{RelativeSource Mode=FindAncestor, AncestorType=local:TaskList}" />
-                                    <Binding Path="ButtonsPerRow" RelativeSource="{RelativeSource Mode=FindAncestor, AncestorType=local:TaskList}" />
-                                </MultiBinding>
-                            </local:TaskButton.Width>
-                        </local:TaskButton>
-                    </ItemContainerTemplate>
-                </ItemsControl.ItemTemplate>
             </ItemsControl>
         </ScrollViewer>
     </DockPanel>

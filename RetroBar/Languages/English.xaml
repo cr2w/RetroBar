@@ -78,6 +78,25 @@
     <s:String x:Key="version">Version {0}</s:String>
     <s:String x:Key="visit_on_github">Visit RetroBar on GitHub</s:String>
     <s:String x:Key="taskbar_scale">Taskbar scale</s:String>
+    <s:String x:Key="show_closed_pinned_apps">Show _pinned apps that are not running</s:String>
+    <s:String x:Key="show_closed_pinned_apps_tip">Adds a taskbar button for every pinned app that has no open window. Needs "Preserve original taskbar pin order" so the buttons stay in the right place. Click such a button to launch the app.</s:String>
+    <s:String x:Key="closed_pinned_app_style">Closed pinned apps show:</s:String>
+    <x:Array x:Key="closed_pinned_app_style_values" Type="s:String">
+        <s:String>Icon and name</s:String>
+        <s:String>Icon only</s:String>
+        <s:String>Name only</s:String>
+    </x:Array>
+    <s:String x:Key="dim_closed_pinned_apps">_Dim pinned apps that are not running</s:String>
+    <s:String x:Key="compact_heading">Compact layout</s:String>
+    <s:String x:Key="compact_task_buttons">_Narrower task buttons</s:String>
+    <s:String x:Key="icon_only_task_buttons">Show only _icons on task buttons</s:String>
+    <s:String x:Key="compact_notify_area">_Tighter notification area spacing</s:String>
+    <s:String x:Key="tray_popup">Open hidden icons in a _popup (Windows XP style)</s:String>
+    <s:String x:Key="tray_sync_windows">Show the icons _Windows keeps on the taskbar</s:String>
+    <s:String x:Key="tray_sync_windows_tip">Mirrors the tray icons that your Windows taskbar shows. Anything Windows hides (and anything you did not pin here) goes behind the chevron. Updates automatically when you change the Windows setting.</s:String>
+    <s:String x:Key="pinned_open">Open</s:String>
+    <s:String x:Key="pinned_open_location">Open file location</s:String>
+    <s:String x:Key="taskbar_scale_0_5x">50%</s:String>
     <s:String x:Key="taskbar_scale_1x">100%</s:String>
     <s:String x:Key="taskbar_scale_2x">200%</s:String>
     <s:String x:Key="taskbar_scale_current">Current setting: {0}%</s:String>

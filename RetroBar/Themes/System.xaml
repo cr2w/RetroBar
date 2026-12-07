@@ -838,6 +838,12 @@
         </Style.Triggers>
     </Style>
 
+    <!-- Palette for the "hidden icons" popup (Windows XP style collapsed tray).
+         Themes can override these to match their own notification area. -->
+    <SolidColorBrush x:Key="TrayPopupBackground" Color="#d4d0c8" />
+    <SolidColorBrush x:Key="TrayPopupBorderOuter" Color="#404040" />
+    <SolidColorBrush x:Key="TrayPopupBorderInner" Color="#ffffff" />
+
     <Style TargetType="ItemsControl"
            x:Key="NotifyIconItems">
         <Setter Property="HorizontalAlignment"

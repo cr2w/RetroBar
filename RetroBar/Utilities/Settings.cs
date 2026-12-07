@@ -505,6 +505,69 @@ namespace RetroBar.Utilities
             set => Set(ref _preservePinnedTaskOrder, value);
         }
 
+        // Also show pinned apps that are not running (only meaningful together with
+        // PreservePinnedTaskOrder).
+        private bool _showClosedPinnedApps = false;
+        public bool ShowClosedPinnedApps
+        {
+            get => _showClosedPinnedApps;
+            set => Set(ref _showClosedPinnedApps, value);
+        }
+
+        private ClosedPinnedAppDisplay _closedPinnedAppStyle = ClosedPinnedAppDisplay.IconAndText;
+        public ClosedPinnedAppDisplay ClosedPinnedAppStyle
+        {
+            get => _closedPinnedAppStyle;
+            set => SetEnum(ref _closedPinnedAppStyle, value);
+        }
+
+        private bool _dimClosedPinnedApps = true;
+        public bool DimClosedPinnedApps
+        {
+            get => _dimClosedPinnedApps;
+            set => Set(ref _dimClosedPinnedApps, value);
+        }
+
+        // Tighter task buttons / notification area for people who want a denser taskbar.
+        private bool _compactTaskButtons = false;
+        public bool CompactTaskButtons
+        {
+            get => _compactTaskButtons;
+            set => Set(ref _compactTaskButtons, value);
+        }
+
+        private bool _iconOnlyTaskButtons = false;
+        public bool IconOnlyTaskButtons
+        {
+            get => _iconOnlyTaskButtons;
+            set => Set(ref _iconOnlyTaskButtons, value);
+        }
+
+        private bool _compactNotifyArea = false;
+        public bool CompactNotifyArea
+        {
+            get => _compactNotifyArea;
+            set => Set(ref _compactNotifyArea, value);
+        }
+
+        // XP style notification area: hidden icons open in a small popup under the
+        // chevron instead of expanding the tray inline.
+        private bool _collapsedTrayPopup = true;
+        public bool CollapsedTrayPopup
+        {
+            get => _collapsedTrayPopup;
+            set => Set(ref _collapsedTrayPopup, value);
+        }
+
+        // Only show the notification icons that Windows itself keeps on the taskbar;
+        // everything else goes behind the chevron.
+        private bool _syncTrayWithWindows = false;
+        public bool SyncTrayWithWindows
+        {
+            get => _syncTrayWithWindows;
+            set => Set(ref _syncTrayWithWindows, value);
+        }
+
         // Text shown on the Start button. Empty means "use the text from the theme".
         private string _startButtonText = string.Empty;
         public string StartButtonText
@@ -618,6 +681,13 @@ namespace RetroBar.Utilities
     {
         System,
         Dark
+    }
+
+    public enum ClosedPinnedAppDisplay
+    {
+        IconAndText,
+        IconOnly,
+        TextOnly
     }
     #endregion
 

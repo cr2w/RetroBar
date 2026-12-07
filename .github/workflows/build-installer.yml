@@ -201,9 +201,21 @@ jobs:
       uses: softprops/action-gh-release@v2
       with:
         tag_name: custom-build
-        name: RetroBar (custom build)
+        name: RetroBar (custom build 2)
         body: |
-          Ready to install build of the customized RetroBar fork.
+          Ready to install **build 2** of the customized RetroBar fork.
+
+          New in build 2:
+
+          * Pinned apps that are not running are shown on the taskbar ("Show pinned apps
+            that are not running", needs "Preserve original taskbar pin order") with
+            icon and name, icon only, or name only, optionally dimmed.
+          * Separate compactness toggles: narrower task buttons, icon-only task buttons,
+            tighter notification area spacing.
+          * Windows XP style notification area: hidden icons open in a popup under the
+            chevron, and the tray can mirror the pinned/promoted icons of the real
+            Windows taskbar. Royale Noir tray palette included.
+          * Taskbar scale now goes down to 50%.
 
           * `RetroBarInstaller.exe` - installer (x64 / x86 / ARM64, Windows 7+)
           * `RetroBarPortable.zip` - portable build

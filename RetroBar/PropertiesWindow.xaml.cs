@@ -469,6 +469,14 @@ namespace RetroBar
             }
         }
 
+        private void CboClosedPinnedAppStyle_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (cboClosedPinnedAppStyle.SelectedItem == null)
+            {
+                cboClosedPinnedAppStyle.SelectedValue = cboClosedPinnedAppStyle.Items[(int)Settings.Instance.ClosedPinnedAppStyle];
+            }
+        }
+
         private void CboMiddleMouseAction_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
             if (cboMiddleMouseAction.SelectedItem == null)

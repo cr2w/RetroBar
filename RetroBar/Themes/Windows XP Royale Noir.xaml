@@ -217,6 +217,21 @@
                       Color="#000000"
                       BlurRadius="4"
                       ShadowDepth="0" />
+    <LinearGradientBrush x:Key="TrayPopupBackground"
+                         StartPoint="0,0"
+                         EndPoint="0,1">
+        <GradientStop Color="#253649"
+                      Offset="0.0" />
+        <GradientStop Color="#1c2b41"
+                      Offset="0.53" />
+        <GradientStop Color="#010409"
+                      Offset="0.53" />
+        <GradientStop Color="#00091c"
+                      Offset="1.0" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="TrayPopupBorderOuter" Color="#000007" />
+    <SolidColorBrush x:Key="TrayPopupBorderInner" Color="#45526c" />
+
     <SolidColorBrush x:Key="TrayToggleArrow" Color="#adbddb" />
     <SolidColorBrush x:Key="TrayToggleArrowPressed" Color="#8391ab" />
 

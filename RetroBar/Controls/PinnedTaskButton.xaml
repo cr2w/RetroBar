@@ -1,0 +1,80 @@
+<UserControl x:Class="RetroBar.Controls.PinnedTaskButton"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:utilities="clr-namespace:RetroBar.Utilities">
+    <Button Name="AppButton"
+            Style="{DynamicResource TaskButton}"
+            Click="AppButton_OnClick"
+            ToolTipService.ShowDuration="60000"
+            ToolTip="{Binding Path=DisplayName}">
+        <Grid>
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Style.Triggers>
+                        <!-- Pinned apps that are not running look dimmed unless the user turns that off. -->
+                        <DataTrigger Binding="{Binding Source={x:Static utilities:Settings.Instance}, Path=DimClosedPinnedApps, UpdateSourceTrigger=PropertyChanged}"
+                                     Value="True">
+                            <Setter Property="Opacity"
+                                    Value="0.72" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0"
+                    x:Name="IconHost"
+                    VerticalAlignment="Center">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="HorizontalAlignment"
+                                Value="Left" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Source={x:Static utilities:Settings.Instance}, Path=ClosedPinnedAppStyle, UpdateSourceTrigger=PropertyChanged}"
+                                         Value="TextOnly">
+                                <Setter Property="Visibility"
+                                        Value="Collapsed" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Source={x:Static utilities:Settings.Instance}, Path=ClosedPinnedAppStyle, UpdateSourceTrigger=PropertyChanged}"
+                                         Value="IconOnly">
+                                <Setter Property="Grid.ColumnSpan"
+                                        Value="2" />
+                                <Setter Property="HorizontalAlignment"
+                                        Value="Center" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Image Source="{Binding Path=Icon}"
+                       Style="{DynamicResource TaskIcon}" />
+            </Border>
+            <Border Grid.Column="1"
+                    x:Name="TextHost"
+                    VerticalAlignment="Center">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Source={x:Static utilities:Settings.Instance}, Path=ClosedPinnedAppStyle, UpdateSourceTrigger=PropertyChanged}"
+                                         Value="IconOnly">
+                                <Setter Property="Visibility"
+                                        Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock Style="{DynamicResource TaskLabel}"
+                           Text="{Binding Path=DisplayName}" />
+            </Border>
+        </Grid>
+        <Button.ContextMenu>
+            <ContextMenu>
+                <MenuItem Header="{DynamicResource pinned_open}"
+                          Click="OpenMenuItem_OnClick" />
+                <MenuItem Header="{DynamicResource pinned_open_location}"
+                          Click="OpenLocationMenuItem_OnClick" />
+            </ContextMenu>
+        </Button.ContextMenu>
+    </Button>
+</UserControl>

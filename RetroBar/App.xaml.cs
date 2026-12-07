@@ -60,6 +60,7 @@ namespace RetroBar
             _dictionaryManager.SetLanguageFromSettings();
             loadTheme();
             DialogThemeManager.ApplyMenuTheme();
+            CompactMode.Apply();
             _windowManager = new WindowManager(_dictionaryManager, _explorerMonitor, _shellManager, _startMenuMonitor, _updater, _hotkeyManager);
             _startMenuMonitor.SetWindowManager(_windowManager);
         }
@@ -87,9 +88,22 @@ namespace RetroBar
                     RenderOptions.ProcessRenderMode = RenderMode.Default;
                 }
             }
-            else if (e.PropertyName == nameof(Settings.Theme) || e.PropertyName == nameof(Settings.TaskbarScale))
+            else if (e.PropertyName == nameof(Settings.Theme))
+            {
+                // Theme resources changed: re-apply any compact layout overrides on
+                // top of the new theme values.
+                CompactMode.Apply();
+                setTaskIconSize();
+            }
+            else if (e.PropertyName == nameof(Settings.TaskbarScale))
             {
                 setTaskIconSize();
+            }
+            else if (e.PropertyName == nameof(Settings.CompactTaskButtons)
+                || e.PropertyName == nameof(Settings.CompactNotifyArea)
+                || e.PropertyName == nameof(Settings.IconOnlyTaskButtons))
+            {
+                CompactMode.Apply();
             }
             else if (e.PropertyName == nameof(Settings.DialogTheme))
             {
@@ -98,6 +112,7 @@ namespace RetroBar
                 DialogThemeManager.ApplyMenuTheme();
                 _dictionaryManager.SetThemeFromSettings();
                 DialogThemeManager.ApplyMenuTheme();
+                CompactMode.Apply();
             }
         }
 

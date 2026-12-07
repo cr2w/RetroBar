@@ -226,6 +226,27 @@
                                       ToolTip="{DynamicResource preserve_pin_order_tip}">
                                 <Label Content="{DynamicResource preserve_pin_order}" />
                             </CheckBox>
+                            <CheckBox x:Name="cbShowClosedPinnedApps"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=ShowClosedPinnedApps, UpdateSourceTrigger=PropertyChanged}"
+                                      IsEnabled="{Binding Source={x:Static Settings:Settings.Instance}, Path=PreservePinnedTaskOrder}"
+                                      ToolTip="{DynamicResource show_closed_pinned_apps_tip}">
+                                <Label Content="{DynamicResource show_closed_pinned_apps}" />
+                            </CheckBox>
+                            <DockPanel IsEnabled="{Binding Source={x:Static Settings:Settings.Instance}, Path=ShowClosedPinnedApps}">
+                                <Label VerticalAlignment="Center"
+                                       Target="{Binding ElementName=cboClosedPinnedAppStyle}">
+                                    <AccessText Text="{DynamicResource closed_pinned_app_style}" />
+                                </Label>
+                                <ComboBox x:Name="cboClosedPinnedAppStyle"
+                                          ItemsSource="{DynamicResource closed_pinned_app_style_values}"
+                                          SelectedIndex="{Binding Source={x:Static Settings:Settings.Instance}, Path=ClosedPinnedAppStyle, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource enumConverter}}"
+                                          SelectionChanged="CboClosedPinnedAppStyle_SelectionChanged" />
+                            </DockPanel>
+                            <CheckBox x:Name="cbDimClosedPinnedApps"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=DimClosedPinnedApps, UpdateSourceTrigger=PropertyChanged}"
+                                      IsEnabled="{Binding Source={x:Static Settings:Settings.Instance}, Path=ShowClosedPinnedApps}">
+                                <Label Content="{DynamicResource dim_closed_pinned_apps}" />
+                            </CheckBox>
                             <CheckBox x:Name="cbSlideTaskbarButtons"
                                       IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=SlideTaskbarButtons, UpdateSourceTrigger=PropertyChanged}"
                                       Visibility="{Binding Source={x:Static Settings:Settings.Instance}, Path=Edge, Converter={StaticResource edgeOrientationVisibilityConverter}, ConverterParameter='horizontal'}">
@@ -263,13 +284,13 @@
                     <GroupBox Header="{DynamicResource taskbar_scale}">
                         <StackPanel Orientation="Vertical">
                             <DockPanel Margin="20,0">
-                                <Label DockPanel.Dock="Left" Content="{DynamicResource taskbar_scale_1x}" />
+                                <Label DockPanel.Dock="Left" Content="{DynamicResource taskbar_scale_0_5x}" />
                                 <Label DockPanel.Dock="Right" Content="{DynamicResource taskbar_scale_2x}" />
                                 <Slider x:Name="sldTaskbarScale"
                                         Orientation="Horizontal"
                                         IsSnapToTickEnabled="True"
                                         Value="{Binding Source={x:Static Settings:Settings.Instance}, Path=TaskbarScale, UpdateSourceTrigger=PropertyChanged}"
-                                        Minimum="1"
+                                        Minimum="0.5"
                                         Maximum="2"
                                         TickFrequency="0.05"
                                         TickPlacement="BottomRight" />
@@ -283,6 +304,22 @@
                                     </MultiBinding>
                                 </TextBlock.Text>
                             </TextBlock>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="{DynamicResource compact_heading}">
+                        <StackPanel Orientation="Vertical">
+                            <CheckBox x:Name="cbCompactTaskButtons"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=CompactTaskButtons, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource compact_task_buttons}" />
+                            </CheckBox>
+                            <CheckBox x:Name="cbIconOnlyTaskButtons"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=IconOnlyTaskButtons, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource icon_only_task_buttons}" />
+                            </CheckBox>
+                            <CheckBox x:Name="cbCompactNotifyArea"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=CompactNotifyArea, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource compact_notify_area}" />
+                            </CheckBox>
                         </StackPanel>
                     </GroupBox>
                 </StackPanel>
@@ -351,6 +388,17 @@
                                         Content="{DynamicResource customize}"
                                         Click="CustomizeNotifications_OnClick" />
                             </DockPanel>
+                            <CheckBox x:Name="cbTrayPopup"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=CollapsedTrayPopup, UpdateSourceTrigger=PropertyChanged}"
+                                      IsEnabled="{Binding Source={x:Static Settings:Settings.Instance}, Path=CollapseNotifyIcons}">
+                                <Label Content="{DynamicResource tray_popup}" />
+                            </CheckBox>
+                            <CheckBox x:Name="cbSyncTrayWithWindows"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=SyncTrayWithWindows, UpdateSourceTrigger=PropertyChanged}"
+                                      IsEnabled="{Binding Source={x:Static Settings:Settings.Instance}, Path=CollapseNotifyIcons}"
+                                      ToolTip="{DynamicResource tray_sync_windows_tip}">
+                                <Label Content="{DynamicResource tray_sync_windows}" />
+                            </CheckBox>
                             <DockPanel>
                                 <Label VerticalAlignment="Center"
                                        Target="{Binding ElementName=cboInvertIconsMode}">

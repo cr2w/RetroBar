@@ -1,3 +1,5 @@
+using ManagedShell.Common.Enums;
+using ManagedShell.Common.Helpers;
 using ManagedShell.ShellFolders;
 using ManagedShell.ShellFolders.Interfaces;
 using ManagedShell.WindowsTasks;
@@ -12,6 +14,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace RetroBar.Utilities
@@ -22,9 +25,52 @@ namespace RetroBar.Utilities
     /// </summary>
     internal sealed class PinnedTaskbarItem
     {
+        private ImageSource _icon;
+        private bool _iconLoaded;
+
         public string LinkPath { get; init; }
         public string TargetPath { get; init; }
         public string AppUserModelId { get; init; }
+
+        /// <summary>Name shown on the taskbar button (the shortcut's file name).</summary>
+        public string DisplayName => Path.GetFileNameWithoutExtension(LinkPath);
+
+        public bool Exists => File.Exists(LinkPath);
+
+        public override bool Equals(object obj)
+        {
+            return obj is PinnedTaskbarItem other
+                && string.Equals(LinkPath, other.LinkPath, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public override int GetHashCode()
+        {
+            return LinkPath == null ? 0 : StringComparer.OrdinalIgnoreCase.GetHashCode(LinkPath);
+        }
+
+        /// <summary>Icon of the shortcut, loaded on first use.</summary>
+        public ImageSource Icon
+        {
+            get
+            {
+                if (!_iconLoaded)
+                {
+                    _iconLoaded = true;
+
+                    try
+                    {
+                        _icon = IconImageConverter.GetImageFromAssociatedIcon(LinkPath, IconSize.Small);
+                        (_icon as System.Windows.Freezable)?.Freeze();
+                    }
+                    catch (Exception)
+                    {
+                        _icon = null;
+                    }
+                }
+
+                return _icon;
+            }
+        }
     }
 
     /// <summary>
@@ -192,6 +238,21 @@ namespace RetroBar.Utilities
             }
 
             return int.MaxValue;
+        }
+
+        /// <summary>
+        /// The pinned items in native pin order. Items whose shortcut file has
+        /// disappeared are included (check <see cref="PinnedTaskbarItem.Exists"/>)
+        /// so the positions match <see cref="GetPinnedOrderIndex"/>.
+        /// </summary>
+        public static IReadOnlyList<PinnedTaskbarItem> GetPinnedItems()
+        {
+            Refresh(false);
+
+            lock (SyncRoot)
+            {
+                return _items.ToList();
+            }
         }
 
         private static void Refresh(bool force)

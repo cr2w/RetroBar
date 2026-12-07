@@ -119,6 +119,11 @@ You may need to adjust some Open-Shell Menu settings for the best compatibility 
 This fork adds a few personal-use options on top of upstream RetroBar. All of them
 live in **Properties** (right-click the taskbar → Properties).
 
+> **Build 2** (current) adds the pinned-but-closed app buttons, the compact layout
+> options, the Windows XP style notification area with Windows tray syncing, and the
+> 50%–200% taskbar scale range. Build 1 added the pin order, custom Start text and the
+> dark menus/dialogs described further down.
+
 ### Preserve original taskbar pin order
 *Properties → Taskbar → “Preserve original taskbar pin order”* (off by default).
 
@@ -139,6 +144,61 @@ reordering in Windows is picked up without restarting RetroBar.
 > exposes the same list, but its vtable changes between Windows builds; calling it from
 > a third-party process is a good way to crash Explorer. The registry representation is
 > the exact order Explorer writes and is what this implementation reads.
+
+### Pinned apps that are not running
+*Properties → Taskbar → “Show pinned apps that are not running”* (off by default).
+
+Adds a taskbar button for every pinned app that has no open window, in the same place
+its window would appear. It is only enabled while **Preserve original taskbar pin
+order** is on, because the button positions come from the same pin list.
+
+How those buttons look is selectable right below the option:
+
+- **Icon and name** (default): reads like a normal task button,
+- **Icon only**: just the application icon,
+- **Name only**: just the shortcut name,
+
+plus **“Dim pinned apps that are not running”**, which renders them slightly
+transparent so they are easy to tell apart from running apps. Clicking a button
+launches the app; the context menu has *Open* and *Open file location*. The buttons
+keep their place while the app starts, so the taskbar does not reflow, and
+`Win`+`1…9` numbering follows the buttons you see.
+
+### Compact layout
+*Properties → Taskbar → “Compact layout”* — three independent toggles (all off by
+default, so themes look exactly as before):
+
+| Option | Effect |
+| --- | --- |
+| **Narrower task buttons** | task buttons are ~15% narrower, with a smaller minimum width and 2px less spacing |
+| **Show only icons on task buttons** | hides task button labels and centres the icon, so many more windows fit |
+| **Tighter notification area spacing** | reduces the margin between tray icons and around the clock |
+
+The overrides are applied on top of the current theme and removed again when a toggle
+is turned off (see `RetroBar/Utilities/CompactMode.cs`).
+
+### Windows XP style notification area (including Royale Noir)
+*Properties → Notification area*.
+
+- **Collapse notification area icons** shows the chevron and hides unpinned icons.
+- **Open hidden icons in a popup (Windows XP style)** — with this on (the default),
+  pressing the chevron opens a small popup with the hidden icons instead of expanding
+  the notification area inline, exactly like Windows XP. The tray stays collapsed
+  while the popup is open; clicking an icon or anywhere else closes it.
+- **Show the icons Windows keeps on the taskbar** — mirrors the icons that your real
+  Windows taskbar shows, instead of only the ones pinned in RetroBar. It reads
+  `HKCU\Control Panel\NotifyIconSettings` (`IsPromoted`, Windows 10 1709+/11) with a
+  fallback to the legacy `TrayNotify\PromotedIcon1/2` values for older builds, and
+  re-checks every few seconds so changing the setting in Windows is picked up live.
+  Everything else (and everything Windows hides) goes behind the chevron.
+
+The popup uses a small palette (`TrayPopupBackground`, `TrayPopupBorderOuter`,
+`TrayPopupBorderInner`) that themes can override; **Windows XP Royale Noir** ships a
+dark navy version that matches its tray.
+
+### Taskbar scale down to 50%
+The scale slider in *Properties → Taskbar* now goes from **50%** to 200% (it used to
+start at 100%).
 
 ### Custom Start button text
 *Properties → Taskbar → Start button → “Start button text”*.
