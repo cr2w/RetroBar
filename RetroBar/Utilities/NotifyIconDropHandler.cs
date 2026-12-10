@@ -16,6 +16,14 @@ namespace RetroBar.Utilities
 
         void IDropTarget.DragOver(IDropInfo dropInfo)
         {
+            if (Settings.Instance.LockTaskButtons)
+            {
+                // The button order is locked: dragging tray icons around is just as easy to
+                // do by accident as dragging task buttons.
+                dropInfo.Effects = System.Windows.DragDropEffects.None;
+                return;
+            }
+
             DragDrop.DefaultDropHandler.DragOver(dropInfo);
         }
 

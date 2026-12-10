@@ -118,6 +118,7 @@ namespace RetroBar.Controls
 
             // Let the user drag pinned buttons around; the resulting order is remembered.
             GongSolutions.Wpf.DragDrop.DragDrop.SetDropHandler(TasksList, this);
+            ApplyDragLock();
         }
 
         private void SetTasksCollection()
@@ -169,6 +170,10 @@ namespace RetroBar.Controls
                 UpdateTaskOrdering();
                 ApplyItemsSource();
             }
+            else if (e.PropertyName == nameof(Settings.LockTaskButtons))
+            {
+                ApplyDragLock();
+            }
             else if (e.PropertyName == nameof(Settings.PinnedAppOrder) || e.PropertyName == nameof(Settings.PinnedOrderReversed))
             {
                 RefreshPinnedApps();
@@ -198,7 +203,12 @@ namespace RetroBar.Controls
 
         public void DragOver(GongSolutions.Wpf.DragDrop.IDropInfo dropInfo)
         {
-            if (CanRearrangePinned && GetPinIdentity(dropInfo?.Data) != null)
+            if (dropInfo == null)
+            {
+                return;
+            }
+
+            if (CanRearrangePinned && GetPinIdentity(dropInfo.Data) != null)
             {
                 dropInfo.Effects = DragDropEffects.Move;
                 dropInfo.DropTargetAdorner = GongSolutions.Wpf.DragDrop.DropTargetAdorners.Insert;
@@ -230,23 +240,21 @@ namespace RetroBar.Controls
                 return;
             }
 
-            // How many pinned buttons sit before the drop position? That is the new slot.
-            int target = 0;
+            // The drop position translates into "how many different pinned apps have their
+            // button before this point" - a pinned app that is running shows its window
+            // button, so counting only the closed-app placeholders would land in the wrong
+            // slot (which is what made a drag to the right jump to a random place or all the
+            // way to the left).
+            int target = GetPinnedSlotBefore(dropInfo.InsertIndex);
 
-            for (int i = 0; i < dropInfo.InsertIndex && i < combinedTaskItems.Count; i++)
-            {
-                if (combinedTaskItems[i] is PinnedTaskbarItem)
-                {
-                    target++;
-                }
-            }
-
-            order.RemoveAt(from);
-
-            if (target > from)
+            // The dragged button itself sits before the drop position in that count; it is
+            // being moved out of its slot, so one slot less is the real destination.
+            if (from < target)
             {
                 target--;
             }
+
+            order.RemoveAt(from);
 
             target = Math.Max(0, Math.Min(target, order.Count));
 
@@ -259,8 +267,41 @@ namespace RetroBar.Controls
             PinnedAppManager.SaveOrder(order);
         }
 
+        /// <summary>
+        /// Number of different pinned apps that have at least one button before the given
+        /// position in the combined button list.
+        /// </summary>
+        private int GetPinnedSlotBefore(int insertIndex)
+        {
+            List<string> seen = new List<string>();
+            int limit = Math.Min(insertIndex, combinedTaskItems.Count);
+
+            for (int i = 0; i < limit; i++)
+            {
+                string identity = GetPinIdentity(combinedTaskItems[i]);
+
+                if (identity != null && !seen.Contains(identity, StringComparer.OrdinalIgnoreCase))
+                {
+                    seen.Add(identity);
+                }
+            }
+
+            return seen.Count;
+        }
+
         private static bool CanRearrangePinned =>
-            Settings.Instance.PreservePinnedTaskOrder && Settings.Instance.ShowClosedPinnedApps;
+            !Settings.Instance.LockTaskButtons
+            && Settings.Instance.PreservePinnedTaskOrder
+            && Settings.Instance.ShowClosedPinnedApps;
+
+        /// <summary>
+        /// Turns task button dragging on or off. When the button order is locked nothing can
+        /// be dragged, which is what stops the accidental reordering.
+        /// </summary>
+        private void ApplyDragLock()
+        {
+            GongSolutions.Wpf.DragDrop.DragDrop.SetIsDragSource(TasksList, !Settings.Instance.LockTaskButtons);
+        }
 
         /// <summary>The pin identity of a dragged item (pinned button or running pinned app).</summary>
         private static string GetPinIdentity(object item)

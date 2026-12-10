@@ -213,10 +213,20 @@ in RetroBar instead of touching Windows' state.
 
 With **Preserve original taskbar pin order** and **Show pinned apps that are not
 running** enabled, pinned buttons can be dragged to a new position, or moved one place
-with *Move pinned button left/right*. The arrangement is saved in RetroBar's settings
-(`PinnedAppOrder`) and applied on top of the order Windows reports, so newly pinned apps
-still appear in their Windows position after the arranged ones, and a rearranged list is
-never silently reverted.
+with *Move pinned button left/right*. A dropped button lands in the slot you dropped it
+on: the drop position is translated into "how many different pinned apps start before
+this point", so a pinned app that is currently running (whose button is a normal window
+button) counts as a pin too. Before, only the closed-app placeholders were counted, which
+made a drag to the right jump somewhere random or all the way to the left.
+
+The arrangement is saved in RetroBar's settings (`PinnedAppOrder`) and applied on top of
+the order Windows reports, so newly pinned apps still appear in their Windows position
+after the arranged ones, and a rearranged list is never silently reverted.
+
+**Lock the button order** (on by default) stops task buttons and tray icons from being
+dragged at all, so the order cannot change by accident. Deliberate rearranging still
+works: turn the lock off to drag, or use *Move pinned button left/right* in a button's
+context menu, which works whether the lock is on or off.
 
 RetroBar deliberately does not write the `Taskband` registry value: Explorer treats it
 as a cache of its own in-memory pin list and rewrites it, so an outside write would be
@@ -253,6 +263,18 @@ is turned off (see `RetroBar/Utilities/CompactMode.cs`).
 The popup uses a small palette (`TrayPopupBackground`, `TrayPopupBorderOuter`,
 `TrayPopupBorderInner`) that themes can override; **Windows XP Royale Noir** ships a
 dark navy version that matches its tray.
+
+Three things made the tray feel "haunted" in the XP themes and are fixed:
+
+- icon order is only ever derived from a total sort order — icons that were never
+  arranged used to sit at index `-1`, which made the sort comparer inconsistent and let
+  the tray shuffle itself on every refresh;
+- the chevron stays visible whenever icons can be hidden, instead of vanishing (and
+  closing the open popup) whenever the hidden-icon count was momentarily zero, which
+  happened constantly while the tray synced with Windows;
+- the popup opens after the click has been fully processed, so the same click can no
+  longer close it again, and a click that lands on the chevron only because it just slid
+  under the cursor (the tray re-laid itself out) is ignored.
 
 ### Taskbar scale down to 50%
 The scale slider in *Properties → Taskbar* now goes from **50%** to 200% (it used to

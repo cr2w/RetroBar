@@ -55,6 +55,7 @@
                StaysOpen="False"
                AllowsTransparency="True"
                PopupAnimation="Fade"
+               Opened="HiddenIconsPopup_OnOpened"
                Closed="HiddenIconsPopup_OnClosed">
             <Border Background="{DynamicResource TrayPopupBackground}"
                     BorderBrush="{DynamicResource TrayPopupBorderOuter}"

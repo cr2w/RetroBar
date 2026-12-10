@@ -505,6 +505,14 @@ namespace RetroBar.Utilities
             set => Set(ref _preservePinnedTaskOrder, value);
         }
 
+        // Prevents task buttons from being dragged, so the order cannot change by accident.
+        private bool _lockTaskButtons = true;
+        public bool LockTaskButtons
+        {
+            get => _lockTaskButtons;
+            set => Set(ref _lockTaskButtons, value);
+        }
+
         // Flips the pinned button order, for setups where the taskband list reads the
         // other way round.
         private bool _pinnedOrderReversed = false;

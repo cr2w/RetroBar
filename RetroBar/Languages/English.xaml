@@ -82,6 +82,8 @@
     <s:String x:Key="unpin_from_taskbar">_Unpin from taskbar</s:String>
     <s:String x:Key="move_pinned_left">Move pinned button _left</s:String>
     <s:String x:Key="move_pinned_right">Move pinned button _right</s:String>
+    <s:String x:Key="lock_task_buttons">Lock the button order (no dragging)</s:String>
+    <s:String x:Key="lock_task_buttons_tip">Keeps task and pinned buttons from being dragged around by accident. Use “Move pinned button left/right” in a button's context menu to rearrange pinned apps.</s:String>
     <s:String x:Key="reverse_pinned_order">Reverse the pinned button order</s:String>
     <s:String x:Key="reverse_pinned_order_tip">Turn this on if the pinned buttons appear mirrored (right to left) compared to your Windows taskbar.</s:String>
     <s:String x:Key="show_closed_pinned_apps">Show _pinned apps that are not running</s:String>

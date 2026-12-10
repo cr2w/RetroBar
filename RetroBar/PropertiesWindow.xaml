@@ -226,6 +226,11 @@
                                       ToolTip="{DynamicResource preserve_pin_order_tip}">
                                 <Label Content="{DynamicResource preserve_pin_order}" />
                             </CheckBox>
+                            <CheckBox x:Name="cbLockTaskButtons"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=LockTaskButtons, UpdateSourceTrigger=PropertyChanged}"
+                                      ToolTip="{DynamicResource lock_task_buttons_tip}">
+                                <Label Content="{DynamicResource lock_task_buttons}" />
+                            </CheckBox>
                             <CheckBox x:Name="cbReversePinnedOrder"
                                       IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=PinnedOrderReversed, UpdateSourceTrigger=PropertyChanged}"
                                       ToolTip="{DynamicResource reverse_pinned_order_tip}">

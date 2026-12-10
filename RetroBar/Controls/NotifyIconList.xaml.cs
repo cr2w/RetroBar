@@ -26,6 +26,9 @@ namespace RetroBar.Controls
         private bool _isLoaded;
         private ObservableCollection<Tray.NotifyIcon> promotedIcons = new ObservableCollection<Tray.NotifyIcon>();
         private NotifyIconDropHandler dropHandler;
+        private static readonly TimeSpan TrayChangeClickGuard = TimeSpan.FromMilliseconds(400);
+
+        private DateTime _lastTrayChange = DateTime.MinValue;
         private ListCollectionView collectionView;
         private ListCollectionView hiddenCollectionView;
         private DispatcherTimer traySyncTimer;
@@ -108,6 +111,7 @@ namespace RetroBar.Controls
 
         private void RefreshTray()
         {
+            _lastTrayChange = DateTime.UtcNow;
             collectionView?.Refresh();
             hiddenCollectionView?.Refresh();
         }
@@ -313,11 +317,21 @@ namespace RetroBar.Controls
 
         private void UnpinnedIcons_CollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
         {
+            _lastTrayChange = DateTime.UtcNow;
             SetToggleVisibility();
         }
 
         private void NotifyIconToggleButton_OnClick(object sender, RoutedEventArgs e)
         {
+            // The chevron sits at the edge of a tray whose icons come and go, so it can slide
+            // under the cursor between press and release: such a click was meant for an icon,
+            // not for the popup.
+            if (DateTime.UtcNow - _lastTrayChange < TrayChangeClickGuard)
+            {
+                NotifyIconToggleButton.IsChecked = false;
+                return;
+            }
+
             if (Settings.Instance.CollapsedTrayPopup)
             {
                 if (NotifyIconToggleButton.IsChecked == true)
@@ -339,7 +353,25 @@ namespace RetroBar.Controls
         {
             hiddenCollectionView?.Refresh();
             UpdatePopupPlacement();
-            HiddenIconsPopup.IsOpen = true;
+
+            // Opening the popup from inside the click handler let that same click close it
+            // again immediately (the popup takes the mouse as soon as it opens). Open it once
+            // the click has been fully processed instead.
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (NotifyIconToggleButton.IsChecked == true)
+                {
+                    HiddenIconsPopup.IsOpen = true;
+                }
+            }), DispatcherPriority.Input);
+        }
+
+        private void HiddenIconsPopup_OnOpened(object sender, EventArgs e)
+        {
+            if (NotifyIconToggleButton.IsChecked != true)
+            {
+                NotifyIconToggleButton.IsChecked = true;
+            }
         }
 
         private void UpdatePopupPlacement()
@@ -388,21 +420,11 @@ namespace RetroBar.Controls
 
             hiddenCollectionView?.Refresh();
 
-            if (hiddenCollectionView == null || hiddenCollectionView.Count == 0)
-            {
-                NotifyIconToggleButton.Visibility = Visibility.Collapsed;
-
-                if (NotifyIconToggleButton.IsChecked == true)
-                {
-                    NotifyIconToggleButton.IsChecked = false;
-                }
-
-                HiddenIconsPopup.IsOpen = false;
-            }
-            else
-            {
-                NotifyIconToggleButton.Visibility = Visibility.Visible;
-            }
+            // Windows XP keeps the chevron on the tray whenever icons can be hidden, even
+            // when nothing is hidden right now. Tying it to the hidden icon count made the
+            // chevron disappear - and the open popup close itself - whenever that count was
+            // momentarily zero, which happens constantly while the tray syncs with Windows.
+            NotifyIconToggleButton.Visibility = Visibility.Visible;
         }
 
         public void UpdateIconOrder(IDropInfo dropInfo)
@@ -475,26 +497,61 @@ namespace RetroBar.Controls
 
             public int Compare(object x, object y)
             {
-                if (x is Tray.NotifyIcon xIcon && y is Tray.NotifyIcon yIcon && Settings.Instance.NotifyIconOrder is List<string> setting)
+                if (x is not Tray.NotifyIcon xIcon || y is not Tray.NotifyIcon yIcon)
                 {
-                    if (_host.IsCollapsed())
+                    return 0;
+                }
+
+                if (ReferenceEquals(xIcon, yIcon))
+                {
+                    return 0;
+                }
+
+                if (_host.IsCollapsed())
+                {
+                    // Icons temporarily promoted by a balloon belong at the leading edge,
+                    // like a freshly shown icon on Windows XP.
+                    bool xPromoted = _host.promotedIcons.Contains(xIcon);
+                    bool yPromoted = _host.promotedIcons.Contains(yIcon);
+
+                    if (xPromoted != yPromoted)
                     {
-                        bool xPromoted = _host.promotedIcons.Contains(xIcon);
-                        bool yPromoted = _host.promotedIcons.Contains(yIcon);
-                        if (xPromoted && !yPromoted)
-                        {
-                            return -1;
-                        }
-                        if (!xPromoted && yPromoted)
-                        {
-                            return 1;
-                        }
+                        return xPromoted ? -1 : 1;
                     }
-                    int xIndex = setting.FindIndex(s => xIcon.IsEqualByIdentifier(s));
-                    int yIndex = setting.FindIndex(s => yIcon.IsEqualByIdentifier(s));
+                }
+
+                List<string> setting = Settings.Instance.NotifyIconOrder;
+                int xIndex = setting == null ? -1 : setting.FindIndex(s => xIcon.IsEqualByIdentifier(s));
+                int yIndex = setting == null ? -1 : setting.FindIndex(s => yIcon.IsEqualByIdentifier(s));
+
+                // Icons the user never arranged must go *after* the arranged ones. Keeping
+                // them all at index -1 made the comparer inconsistent, and an inconsistent
+                // comparer is why the tray reordered itself at random.
+                if (xIndex >= 0 && yIndex < 0)
+                {
+                    return -1;
+                }
+
+                if (xIndex < 0 && yIndex >= 0)
+                {
+                    return 1;
+                }
+
+                if (xIndex >= 0 && yIndex >= 0 && xIndex != yIndex)
+                {
                     return xIndex.CompareTo(yIndex);
                 }
-                return 0;
+
+                // Everything else still needs a total order, otherwise the list comes back
+                // in whatever order the view happens to enumerate.
+                int byTitle = string.Compare(xIcon.Title, yIcon.Title, StringComparison.CurrentCultureIgnoreCase);
+
+                if (byTitle != 0)
+                {
+                    return byTitle;
+                }
+
+                return string.Compare(xIcon.Identifier, yIcon.Identifier, StringComparison.OrdinalIgnoreCase);
             }
         }
     }
